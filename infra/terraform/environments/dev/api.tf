@@ -1,6 +1,14 @@
 resource "aws_apigatewayv2_api" "main" {
   name          = "${var.project_name}-${var.environment}-api"
   protocol_type = "HTTP"
+
+  cors_configuration {
+    allow_origins     = ["http://localhost:4200"]
+    allow_methods     = ["GET", "POST", "PUT", "OPTIONS"]
+    allow_headers     = ["authorization", "content-type"]
+    allow_credentials = false
+    max_age           = 3600
+  }
 }
 
 resource "aws_apigatewayv2_stage" "default" {
@@ -192,4 +200,137 @@ resource "aws_lambda_permission" "api_gateway_get_user_attempts" {
   principal     = "apigateway.amazonaws.com"
 
   source_arn = "${aws_apigatewayv2_api.main.execution_arn}/*/GET/users/me/attempts"
+}
+
+# ============================================================
+# GET /questions
+# ============================================================
+
+resource "aws_apigatewayv2_integration" "query_questions" {
+  api_id = aws_apigatewayv2_api.main.id
+
+  integration_type   = "AWS_PROXY"
+  integration_uri    = aws_lambda_function.query_questions.invoke_arn
+  integration_method = "POST"
+
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "query_questions" {
+  api_id = aws_apigatewayv2_api.main.id
+
+  route_key = "GET /questions"
+  target    = "integrations/${aws_apigatewayv2_integration.query_questions.id}"
+
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_gateway_query_questions" {
+  statement_id  = "AllowApiGatewayQueryQuestions"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.query_questions.function_name
+  principal     = "apigateway.amazonaws.com"
+
+  source_arn = "${aws_apigatewayv2_api.main.execution_arn}/*/GET/questions"
+}
+
+# ============================================================
+# GET /attempts/{attemptId}/result
+# ============================================================
+
+resource "aws_apigatewayv2_integration" "get_result" {
+  api_id = aws_apigatewayv2_api.main.id
+
+  integration_type   = "AWS_PROXY"
+  integration_uri    = aws_lambda_function.get_result.invoke_arn
+  integration_method = "POST"
+
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "get_result" {
+  api_id = aws_apigatewayv2_api.main.id
+
+  route_key = "GET /attempts/{attemptId}/result"
+  target    = "integrations/${aws_apigatewayv2_integration.get_result.id}"
+
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_gateway_get_result" {
+  statement_id  = "AllowApiGatewayGetResult"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.get_result.function_name
+  principal     = "apigateway.amazonaws.com"
+
+  source_arn = "${aws_apigatewayv2_api.main.execution_arn}/*/GET/attempts/*/result"
+}
+
+# ============================================================
+# GET /attempts/{attemptId}/questions
+# ============================================================
+
+resource "aws_apigatewayv2_integration" "get_attempt_questions" {
+  api_id = aws_apigatewayv2_api.main.id
+
+  integration_type   = "AWS_PROXY"
+  integration_uri    = aws_lambda_function.get_attempt_questions.invoke_arn
+  integration_method = "POST"
+
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "get_attempt_questions" {
+  api_id = aws_apigatewayv2_api.main.id
+
+  route_key = "GET /attempts/{attemptId}/questions"
+  target    = "integrations/${aws_apigatewayv2_integration.get_attempt_questions.id}"
+
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_gateway_get_attempt_questions" {
+  statement_id  = "AllowApiGatewayGetAttemptQuestions"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.get_attempt_questions.function_name
+  principal     = "apigateway.amazonaws.com"
+
+  source_arn = "${aws_apigatewayv2_api.main.execution_arn}/*/GET/attempts/*/questions"
+}
+
+# ============================================================
+# GET /users/me/statistics
+# ============================================================
+
+resource "aws_apigatewayv2_integration" "get_user_statistics" {
+  api_id = aws_apigatewayv2_api.main.id
+
+  integration_type   = "AWS_PROXY"
+  integration_uri    = aws_lambda_function.get_user_statistics.invoke_arn
+  integration_method = "POST"
+
+  payload_format_version = "2.0"
+  timeout_milliseconds   = 30000
+}
+
+resource "aws_apigatewayv2_route" "get_user_statistics" {
+  api_id = aws_apigatewayv2_api.main.id
+
+  route_key = "GET /users/me/statistics"
+  target    = "integrations/${aws_apigatewayv2_integration.get_user_statistics.id}"
+
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_gateway_get_user_statistics" {
+  statement_id  = "AllowApiGatewayGetUserStatistics"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.get_user_statistics.function_name
+  principal     = "apigateway.amazonaws.com"
+
+  source_arn = "${aws_apigatewayv2_api.main.execution_arn}/*/GET/users/me/statistics"
 }

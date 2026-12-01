@@ -3,14 +3,17 @@ import type {
   APIGatewayProxyResultV2
 } from "aws-lambda";
 
+import { jsonResponse } from "../../shared/http/jsonResponse.js";
+
 export const handler = async (
   event: APIGatewayProxyEventV2
 ): Promise<APIGatewayProxyResultV2> => {
-  console.log(event); 
-  return {
-    statusCode: 200,
-    body: JSON.stringify({
+  console.log(event);
+  return jsonResponse(
+    200,
+    {
         status: "ok"
-    }),
-  };
-}; 
+
+    }
+  );
+};

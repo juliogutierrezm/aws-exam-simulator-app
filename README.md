@@ -1,199 +1,53 @@
-# AWS SAA App
+# CloudCase Hub
 
-Angular-based study tool for the **AWS Certified Solutions Architect – Associate** exam.
+Aplicación Angular de preparación para AWS Certified Solutions Architect – Associate con un backend serverless en AWS para catálogo versionado, exámenes, prácticas, intentos, scoring e historial.
 
-## Purpose
+## Estado actual
 
-Practice AWS SAA questions, simulate timed exams, review mistakes, and explore AWS service icons
-across 455 questions spanning 8 practice exams.
+- **Frontend Angular:** la aplicación existente todavía usa el dataset local y persistencia local para sus flujos principales; no está completamente integrada con Cognito y la API real.
+- **Backend AWS DEV:** Terraform define Cognito, API Gateway HTTP API con JWT, Lambdas Node.js/TypeScript, DynamoDB y roles IAM. Las validaciones manuales reportadas se resumen en [Informe backend](docs/testing/backend-validation-report.md); no equivalen a certificación de producción.
+- **Integración futura:** [handoff Angular](docs/development/frontend-integration.md).
 
-Fase 1 funciona completamente en frontend, sin backend, autenticación ni sincronización cloud.
+## Empezar con el frontend
 
----
-
-## Requirements
-
-| Tool | Minimum version |
-|------|----------------|
-| Node.js | 20+ |
-| npm | 9+ |
-| Angular CLI (global) | 20+ |
-| Chrome (for tests) | any modern |
-
----
-
-## Installation
+Requisitos documentados en el proyecto: Node.js 20+, npm 9+, Angular CLI 20+ y Chrome moderno para tests.
 
 ```bash
-git clone <repo-url>
-cd aws-saa-app
-npm install
-```
-
----
-
-## Development
-
-```bash
+npm ci
 npm run dev
 ```
 
-This command:
-1. Validates `data/` (520 questions, structure checks)
-2. Audits `resources/aws-icons/` (302 SVGs)
-3. Builds the icon manifest (`public/data/aws-icon-manifest.json`)
-4. Generates an optimized runtime dataset and syncs data → `public/data/`
-5. Syncs required SVGs → `public/aws-icons/`
-6. Starts the Angular dev server at `http://localhost:4200`
+`npm run dev` valida y prepara el dataset e iconos locales antes de servir Angular en `http://localhost:4200`. Para build frontend usa `npm run build`; para tests Angular `npm test`.
 
----
+Las rutas visibles incluyen Home, Practice, Exam, Results, Review, Services y la galería técnica de iconos. El frontend guarda estado local versionado en `localStorage`.
 
-## Build (production)
+## Backend
 
-```bash
-npm run build
-```
+Consulta [backend/README.md](backend/README.md) para requisitos, typecheck/build y la limitación actual de pruebas. Para entender el sistema, usa esta documentación:
 
-Runs the same preparation pipeline, then compiles Angular for production into `dist/`.
+- [Arquitectura](docs/architecture/system-architecture.md)
+- [Modelo de datos](docs/architecture/data-model.md)
+- [Contrato HTTP](docs/api/api-contract.md) y [OpenAPI](docs/api/openapi.yaml)
+- [Setup backend](docs/development/backend-setup.md)
+- [Despliegue DEV](docs/development/deployment-guide.md)
+- [Handoff de integración Angular](docs/development/frontend-integration.md)
+- [Validación reportada](docs/testing/backend-validation-report.md)
+- [Deuda técnica](docs/testing/technical-debt.md)
+- [Roadmap](docs/roadmap.md)
 
----
+Las auditorías de [docs/audits/](docs/audits/) se conservan como snapshots históricos de UX/frontend; algunas preceden la implementación actual del backend.
 
-## Tests
+## Estructura del repositorio
 
-```bash
-npm test
-```
+- `src/`, `public/`, `data/`, `resources/`, `scripts/`: frontend Angular y sus datos/recursos locales.
+- `backend/src/functions/`: handlers Lambda.
+- `backend/src/application/`: casos de uso y acceso de aplicación a DynamoDB.
+- `backend/src/infrastructure/`: clientes DynamoDB.
+- `backend/src/shared/`: utilidades compartidas HTTP.
+- `infra/terraform/`: bootstrap y entorno DEV.
+- `tests/api/responses/`: snapshots de respuestas HTTP y fixtures de validación, no un runner de integración.
+- `docs/`: arquitectura, API, desarrollo, pruebas y auditorías históricas.
 
-Runs Angular unit tests (Karma + Jasmine) in headless Chrome. Covers:
-- Dataset loading
-- Icon key resolution
-- Fallback for unknown/missing icons
-- HTTP error handling
-- Quiz generation and primary-service filters
-- Exact-match evaluation for multi-select answers
-- Persistent sessions, results, timer restoration, and themes
+## Alcance de este repositorio
 
-## Fase 1 routes
-
-- `/` — Home and local progress summary
-- `/practice` — Practice builder, including random and service filters
-- `/practice/session` — Shared practice question engine with feedback
-- `/exam` — Timed exam builder (65 questions / 130 minutes by default)
-- `/exam/session` — Exam engine without answer disclosure
-- `/results` — Score and session summary
-- `/review` — Deterministic review from persisted result data
-- `/services` — AWS service explorer and practice entry point
-- `/dev/icons` — Technical icon gallery retained from Fase 0
-
-Active sessions and the last 20 results are stored locally under versioned keys. Session question IDs
-are generated once, persisted immediately, and never regenerated on refresh or restore. Results retain
-the IDs, responses, classification, configuration, timestamps, duration, and dataset version `2.3`.
-
----
-
-## Available npm scripts
-
-| Script | Description |
-|--------|-------------|
-| `npm run dev` | Prepare assets + start dev server |
-| `npm run build` | Prepare assets + production build |
-| `npm test` | Run unit tests (headless) |
-| `npm run audit:data` | Validate canonical dataset |
-| `npm run audit:icons` | Audit SVG inventory |
-| `npm run build:manifest` | Build icon manifest |
-| `npm run sync:data` | Copy data → public/data/ |
-| `npm run sync:icons` | Copy required SVGs → public/aws-icons/ |
-| `npm run prepare:app` | Run all preparation steps |
-
----
-
-## Repository structure
-
-```
-aws-saa-app/
-├── .agents/                  # Kiro agent configuration
-├── data/                     # ★ Canonical dataset (DO NOT EDIT manually)
-│   ├── questions.json        #   520 exam questions (v2.3, frozen)
-│   ├── services.json         #   75 AWS services with icon_keys
-│   ├── concepts.json         #   61 architecture concepts
-│   └── domains.json          #   4 exam domains
-├── resources/
-│   └── aws-icons/            # ★ Canonical SVG sources (302 files, 24 categories)
-├── public/                   # Runtime assets (generated by scripts)
-│   ├── data/                 #   Copied JSON + icon manifest
-│   └── aws-icons/            #   Only the 64 required SVGs
-├── scripts/                  # Node.js tooling (CJS)
-│   ├── audit-data.js         #   Dataset validation
-│   ├── audit-icons.js        #   SVG inventory
-│   ├── build-manifest.js     #   icon_key → SVG mapping
-│   ├── sync-data.js          #   Copy data/ → public/data/
-│   └── sync-icons.js         #   Copy required SVGs → public/aws-icons/
-├── docs/
-│   └── audits/               # Audit reports (generated, committed)
-│       ├── dataset-validation-summary.json
-│       ├── aws-svg-inventory.json
-│       ├── aws-icon-manifest.json
-│       └── aws-icon-audit-report.json
-├── src/
-│   └── app/
-│       ├── core/
-│       │   ├── models/       #   TypeScript interfaces
-│       │   └── services/     #   DataService, IconManifestService
-│       ├── shared/
-│       │   └── components/
-│       │       └── aws-service-icon/  # Reusable icon component
-│       ├── features/
-│       │   └── icon-gallery/ # /icon-gallery route (Fase 0 validation page)
-│       ├── app.ts
-│       ├── app.config.ts
-│       └── app.routes.ts
-├── angular.json
-├── package.json
-├── tsconfig.json
-└── README.md
-```
-
----
-
-## Data sources
-
-### `data/` vs `resources/` vs `public/`
-
-| Directory | Role | Edit? |
-|-----------|------|-------|
-| `data/` | **Canonical source** — the authoritative dataset | No — frozen at v2.3 |
-| `resources/aws-icons/` | **Canonical SVG source** — original AWS icons | No — add/replace only |
-| `public/data/` | Runtime copy — regenerated by `sync:data` | No — generated |
-| `public/aws-icons/` | Runtime SVGs — regenerated by `sync:icons` | No — generated |
-
----
-
-## Updating the dataset
-
-> ⚠️ The dataset is frozen at **v2.3**. Do not modify existing questions.
-
-If a future version is introduced:
-1. Replace the files in `data/` with the new dataset.
-2. Run `npm run audit:data` to validate.
-3. If validation passes, run `npm run prepare:app` to regenerate runtime assets.
-
----
-
-## Adding or correcting an icon mapping
-
-1. Place the SVG in the appropriate category subdirectory under `resources/aws-icons/`.
-2. Open `scripts/build-manifest.js` and add/fix the entry in the `MANUAL_ALIASES` table:
-   ```js
-   'my-icon-key': 'Category/My-Service.svg',
-   ```
-3. Run `npm run build:manifest` to regenerate manifests.
-4. Run `npm run sync:icons` to copy the new SVG to `public/aws-icons/`.
-5. Verify `docs/audits/aws-icon-audit-report.json` — `missing_icon_keys` should decrease.
-
----
-
-## Known limitations (Fase 1)
-
-- `amazon-quicksight` has no matching SVG in the icon pack — shows the fallback placeholder.
-- Correct answers are available in the frontend runtime by design; backend answer-key separation is deferred.
-- Bookmarks, accounts, cloud sync, Cognito, payments, and leaderboard are outside this phase.
+La documentación describe la implementación que aparece en el árbol de trabajo y distingue esa arquitectura de la integración objetivo. No se deben inferir despliegues, credenciales o pruebas no documentados. El backend y el frontend tienen builds y suites de prueba independientes.
