@@ -3,6 +3,8 @@ import type {
   APIGatewayProxyResultV2
 } from "aws-lambda";
 
+import { jsonResponse } from "../../../shared/http/jsonResponse.js";
+
 import {
   queryQuestions,
   type QueryQuestionsInput
@@ -39,7 +41,7 @@ export const handler = async (
     if (params.nextToken) {
       input.nextToken = params.nextToken;
     }
-    
+
     if (params.selectCount) {
       const selectCount = Number(params.selectCount);
 
@@ -47,13 +49,14 @@ export const handler = async (
         !Number.isInteger(selectCount) ||
         selectCount < 1
       ) {
-        return {
-          statusCode: 400,
-          body: JSON.stringify({
+        return jsonResponse(
+          400,
+          {
             message:
               "selectCount must be a positive integer"
-          })
-        };
+
+          }
+        );
       }
 
       input.selectCount = selectCount;
@@ -66,13 +69,14 @@ export const handler = async (
         !Number.isInteger(limit) ||
         limit < 1
       ) {
-        return {
-          statusCode: 400,
-          body: JSON.stringify({
+        return jsonResponse(
+          400,
+          {
             message:
               "limit must be a positive integer"
-          })
-        };
+
+          }
+        );
       }
 
       input.limit = limit;
@@ -80,22 +84,23 @@ export const handler = async (
 
     const result = await queryQuestions(input);
 
-    return {
-      statusCode: 200,
-      body: JSON.stringify(result)
-    };
+    return jsonResponse(
+      200,
+result
+    );
   } catch (error) {
     console.error(
       "Error querying questions",
       error
     );
 
-    return {
-      statusCode: 500,
-      body: JSON.stringify({
+    return jsonResponse(
+      500,
+      {
         message:
           "Unable to retrieve questions"
-      })
-    };
+
+      }
+    );
   }
 };

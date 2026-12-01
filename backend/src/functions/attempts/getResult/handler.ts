@@ -3,6 +3,8 @@ import type {
   APIGatewayProxyResultV2
 } from "aws-lambda";
 
+import { jsonResponse } from "../../../shared/http/jsonResponse.js";
+
 import { getAttempt } from "../../../application/attempts/getAttempt.js";
 import { getQuestionsByIds } from "../../../application/content/getQuestionsByIds.js";
 
@@ -46,21 +48,23 @@ export const handler = async (
       event.requestContext.authorizer.jwt.claims.sub;
 
     if (!attemptId) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "attemptId is required"
-        })
-      };
+
+        }
+      );
     }
 
     if (!userId || typeof userId !== "string") {
-      return {
-        statusCode: 401,
-        body: JSON.stringify({
+      return jsonResponse(
+        401,
+        {
           message: "Unauthorized"
-        })
-      };
+
+        }
+      );
     }
 
     const items = await getAttempt(attemptId);
@@ -70,42 +74,46 @@ export const handler = async (
     );
 
     if (!metadata) {
-      return {
-        statusCode: 404,
-        body: JSON.stringify({
+      return jsonResponse(
+        404,
+        {
           message: "Attempt not found"
-        })
-      };
+
+        }
+      );
     }
 
     if (metadata.userId !== userId) {
-      return {
-        statusCode: 403,
-        body: JSON.stringify({
+      return jsonResponse(
+        403,
+        {
           message: "Forbidden"
-        })
-      };
+
+        }
+      );
     }
 
     if (metadata.status !== "COMPLETED") {
-      return {
-        statusCode: 409,
-        body: JSON.stringify({
+      return jsonResponse(
+        409,
+        {
           message: "Attempt is not completed"
-        })
-      };
+
+        }
+      );
     }
 
     const questionIds: string[] =
       metadata.questionIds ?? [];
 
     if (questionIds.length === 0) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "Attempt has no assigned questions"
-        })
-      };
+
+        }
+      );
     }
 
     const catalogVersion =
@@ -192,9 +200,9 @@ export const handler = async (
       )
     );
 
-    return {
-      statusCode: 200,
-      body: JSON.stringify({
+    return jsonResponse(
+      200,
+      {
         attemptId: metadata.attemptId,
         examId: metadata.examId ?? null,
         certificationId: metadata.certificationId,
@@ -216,19 +224,21 @@ export const handler = async (
         durationSeconds,
 
         questions
-      })
-    };
+
+      }
+    );
   } catch (error) {
     console.error(
       "Error retrieving attempt result",
       error
     );
 
-    return {
-      statusCode: 500,
-      body: JSON.stringify({
+    return jsonResponse(
+      500,
+      {
         message: "Unable to retrieve attempt result"
-      })
-    };
+
+      }
+    );
   }
 };

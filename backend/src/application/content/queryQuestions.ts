@@ -27,6 +27,7 @@ type PublicQuestion = {
   bankIndex: number;
   examDomain: string;
   selectCount: number;
+
   question: {
     scenario: string;
     options: Array<{
@@ -34,6 +35,7 @@ type PublicQuestion = {
       text: string;
     }>;
   };
+
   metadata: {
     primary_services?: string[];
     mentioned_services?: string[];
@@ -43,12 +45,26 @@ type PublicQuestion = {
     architecture_patterns?: string[];
     [key: string]: unknown;
   };
+
   references: string[];
 };
 
 type QueryQuestionsResult = {
   items: PublicQuestion[];
   nextToken: string | null;
+};
+
+const getActiveCatalogVersion = (): string => {
+  const version =
+    process.env.ACTIVE_CATALOG_VERSION?.trim();
+
+  if (!version) {
+    throw new Error(
+      "ACTIVE_CATALOG_VERSION environment variable is required"
+    );
+  }
+
+  return version;
 };
 
 const encodeToken = (
@@ -82,18 +98,50 @@ const toPublicQuestion = (
   examId: item.examId,
   certificationId: item.certificationId,
   catalogVersion: item.catalogVersion,
+
   bankIndex: item.bankIndex,
   examDomain: item.examDomain,
   selectCount: item.selectCount,
-  question: item.question,
+
+  question: {
+    scenario: item.question.scenario,
+
+    options: item.question.options.map(
+      (option: { id: string; text: string }) => ({
+        id: option.id,
+        text: option.text
+      })
+    )
+  },
+
   metadata: item.metadata ?? {},
   references: item.references ?? []
 });
 
 const matchesFilters = (
   item: Record<string, any>,
-  input: QueryQuestionsInput
+  input: QueryQuestionsInput,
+  activeCatalogVersion: string
 ): boolean => {
+  // Only allow published questions.
+  if (item.status !== "PUBLISHED") {
+    return false;
+  }
+
+  // Only allow the active catalog version.
+  if (
+    item.catalogVersion !== activeCatalogVersion
+  ) {
+    return false;
+  }
+
+  if (
+    input.examId &&
+    item.examId !== input.examId
+  ) {
+    return false;
+  }
+
   if (
     input.certificationId &&
     item.certificationId !== input.certificationId
@@ -121,6 +169,7 @@ const matchesFilters = (
 
     const mentionedServices =
       item.metadata?.mentioned_services ?? [];
+
     const services = new Set([
       ...primaryServices,
       ...mentionedServices
@@ -146,6 +195,9 @@ const matchesFilters = (
 export const queryQuestions = async (
   input: QueryQuestionsInput
 ): Promise<QueryQuestionsResult> => {
+  const activeCatalogVersion =
+    getActiveCatalogVersion();
+
   const exclusiveStartKey =
     decodeToken(input.nextToken);
 
@@ -155,61 +207,110 @@ export const queryQuestions = async (
   );
 
   let items: Record<string, any>[] = [];
+
   let lastEvaluatedKey:
     | Record<string, unknown>
     | undefined;
+
+  // Catalog visibility rules applied by DynamoDB.
+  const filterExpression =
+    "#catalogStatus = :published AND #catalogVersion = :activeVersion";
+
+  const expressionAttributeNames = {
+    "#catalogStatus": "status",
+    "#catalogVersion": "catalogVersion"
+  };
+
+  const expressionAttributeValues = {
+    ":published": "PUBLISHED",
+    ":activeVersion": activeCatalogVersion
+  };
 
   if (input.examId) {
     const response =
       await contentDocumentClient.send(
         new QueryCommand({
           TableName: contentTableName,
+
           IndexName: "GSI1",
 
           KeyConditionExpression:
             "GSI1PK = :gsi1pk",
 
+          FilterExpression:
+            filterExpression,
+
+          ExpressionAttributeNames:
+            expressionAttributeNames,
+
           ExpressionAttributeValues: {
+            ...expressionAttributeValues,
+
             ":gsi1pk":
               `EXAM#${input.examId}`
           },
 
-          ExclusiveStartKey:
-            exclusiveStartKey,
+          ...(exclusiveStartKey
+            ? {
+                ExclusiveStartKey:
+                  exclusiveStartKey
+              }
+            : {}),
 
           Limit: limit
         })
       );
 
     items = response.Items ?? [];
+
     lastEvaluatedKey =
       response.LastEvaluatedKey;
+
   } else {
     const response =
       await contentDocumentClient.send(
         new ScanCommand({
           TableName: contentTableName,
 
-          ExclusiveStartKey:
-            exclusiveStartKey,
+          FilterExpression:
+            filterExpression,
+
+          ExpressionAttributeNames:
+            expressionAttributeNames,
+
+          ExpressionAttributeValues:
+            expressionAttributeValues,
+
+          ...(exclusiveStartKey
+            ? {
+                ExclusiveStartKey:
+                  exclusiveStartKey
+              }
+            : {}),
 
           Limit: limit
         })
       );
 
     items = response.Items ?? [];
+
     lastEvaluatedKey =
       response.LastEvaluatedKey;
   }
 
   const filteredItems = items
     .filter((item) =>
-      matchesFilters(item, input)
+      matchesFilters(
+        item,
+        input,
+        activeCatalogVersion
+      )
     )
     .map(toPublicQuestion);
 
   return {
     items: filteredItems,
+
     nextToken:
       encodeToken(lastEvaluatedKey)
   };

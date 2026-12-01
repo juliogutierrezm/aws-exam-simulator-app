@@ -1,0 +1,109 @@
+# Contrato HTTP de CloudCase Hub
+
+Contrato observado en handlers TypeScript y rutas de `infra/terraform/environments/dev/api.tf`. La especificación formal está en [openapi.yaml](openapi.yaml). Si divergen, verificar primero código/rutas del árbol y corregir documentación en el mismo cambio.
+
+## Convenciones comunes
+
+- Las nueve rutas, incluido `GET /questions`, requieren `Authorization: Bearer <AccessToken>` de Cognito; API Gateway valida issuer y audience antes de invocar Lambda. `GET /questions` es un catálogo sanitizado, no una ruta anónima. El backend deriva propiedad de `requestContext.authorizer.jwt.claims.sub`; no enviar `userId`.
+- Respuestas JSON de Lambda pasan por `shared/http/jsonResponse.ts`: `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store` y cuerpo `JSON.stringify`. Errores de authorizer/integración generados directamente por API Gateway pueden usar otros headers/cuerpos.
+- CORS de Terraform permite `http://localhost:4200`, métodos `GET`, `POST`, `PUT`, `OPTIONS`, headers `authorization`, `content-type`, credenciales desactivadas y `max_age=3600`. No está configurado para producción.
+- Los errores devueltos por handlers Lambda usan `{ "message": "..." }` y las cabeceras de `jsonResponse.ts`. Rechazos del JWT authorizer y errores de integración generados directamente por API Gateway no los construye `jsonResponse`; su cuerpo/cabeceras no están fijados por los handlers. Algunas rutas también devuelven 401 desde Lambda si falta `sub` en el contexto. Respuestas de registros históricos incluyen nullables y defaults descritos por sus campos.
+- IDs y valores de los ejemplos son ficticios; `<JWT>` y `api-id` son placeholders.
+- Los archivos de `tests/api/responses/` son snapshots históricos, no un contrato generado automáticamente. Algunos no coinciden con los handlers actuales: por ejemplo, `questions-response.json` no incluye `catalogVersion` y `result-response.json` no refleja todos los campos que hoy proyecta `getResult`. Para esta documentación prevalece el handler/DTO/helper actual; las diferencias de fixture no se usan para reducir el schema.
+
+## Rutas
+
+| Método y ruta | Éxito | Uso |
+|---|---:|---|
+| `GET /questions` | 200 | Catálogo público paginado y filtrado. |
+| `POST /attempts` | 201 | Crear examen o práctica. |
+| `GET /attempts/{attemptId}` | 200 | Estado y respuestas del propietario. |
+| `GET /attempts/{attemptId}/questions` | 200 | Preguntas públicas fijadas al intento. |
+| `PUT /attempts/{attemptId}/answers/{questionId}` | 200 | Guardar selección y flag de revisión. |
+| `POST /attempts/{attemptId}/complete` | 200 | Calcular y persistir resultado. |
+| `GET /attempts/{attemptId}/result` | 200 | Resultado completado y revisión. |
+| `GET /users/me/attempts` | 200 | Historial autenticado. |
+| `GET /users/me/statistics` | 200 | Resumen y rendimiento detallado. |
+
+### `GET /questions`
+
+Requiere AccessToken. Devuelve un catálogo sanitizado de preguntas publicadas de `ACTIVE_CATALOG_VERSION`; no incluye clave correcta ni feedback. Con `examId`, usa GSI1; sin él, el código usa `Scan`. Query parameters opcionales: `examId`, `certificationId`, `domain`, `service`, `concept`, `selectCount` (entero positivo), `limit` (entero positivo, default 50, máximo efectivo 100) y `nextToken` (opaco).
+
+200 retorna `{items: CatalogQuestion[], nextToken: string | null}`. Cada pregunta del catálogo contiene `questionId`, `examId`, `certificationId`, `catalogVersion`, `bankIndex`, `examDomain`, `selectCount`, `question.scenario`, `question.options[{id,text}]`, `metadata` y `references`; el handler normaliza `metadata` y `references` a `{}` y `[]`. No contiene `correctAnswers` ni `feedback`. `GET /attempts/{attemptId}/questions` usa otro modelo: las preguntas asignadas omiten `bankIndex`, `metadata` y `references`.
+
+Errores Lambda: 400 `selectCount must be a positive integer`, `limit must be a positive integer`; 401 si el JWT authorizer rechaza la solicitud; 500 `Unable to retrieve questions`. El token de catálogo malformado no tiene conversión explícita a 400 y puede resultar en 500.
+
+```http
+GET /questions?examId=saa-e01&limit=50
+Authorization: Bearer <JWT>
+```
+
+```json
+{"items":[{"questionId":"saa-e01-q001","examId":"saa-e01","certificationId":"SAA-C03","catalogVersion":"1.0.0","bankIndex":1,"examDomain":"secure-architectures","selectCount":1,"question":{"scenario":"Escenario de ejemplo","options":[{"id":"A","text":"Opción"}]},"metadata":{},"references":[]}],"nextToken":null}
+```
+
+### `POST /attempts`
+
+Crea y fija `questionIds` y `catalogVersion`. `certificationId` requerido no vacío. `mode` opcional (`EXAM|PRACTICE`, default `EXAM`). En EXAM, `examId` no vacío es requerido. En PRACTICE, `questionCount` entero 1–100 es requerido; `filters` opcional acepta `examId`, `domain`, `service`, `concept` como strings no vacíos y `selectCount` entero positivo. EXAM ordena por `bankIndex`; PRACTICE selecciona candidatos aleatoriamente.
+
+201: `attemptId`, `certificationId`, `catalogVersion`, `mode`, `examId` (nullable), `filters`, `status=IN_PROGRESS`, `startedAt`, `questionCount`, `questionIds`.
+
+Errores: 400 `Invalid JSON body`, `Invalid request body`, `mode must be EXAM or PRACTICE`, `certificationId is required`, `examId is required for EXAM mode`, `questionCount must be an integer between 1 and 100`, `filters must be an object`, `Invalid filter: {key}`, `selectCount must be a positive integer`, `Only {n} questions match the selected criteria`; 401 `Unauthorized`; 404 `No questions match the selected criteria`; 500 `Unable to determine catalog version` o `Unable to create attempt`.
+
+```json
+{"mode":"PRACTICE","certificationId":"SAA-C03","questionCount":10,"filters":{"service":"amazon-s3","selectCount":2}}
+```
+
+### `GET /attempts/{attemptId}`
+
+Devuelve metadatos y respuestas guardadas del propietario. 200 incluye `questionIds`, `answers[]` (`questionId`, `selectedAnswers`, `markedForReview`, `updatedAt`) y contadores de preguntas/respondidas/revisión. Defaults históricos: `mode=EXAM`, `catalogVersion=1.0.0`, `filters={}`; scores/contadores/fechas faltantes son `null` según el campo.
+
+Errores: 400 `attemptId is required`; 401 `Unauthorized`; 403 `Forbidden`; 404 `Attempt not found`; 500 `Unable to retrieve attempt`.
+
+### `GET /attempts/{attemptId}/questions`
+
+Recupera preguntas públicas por IDs y versión guardada en META (fallback histórico `1.0.0`). 200 contiene `attemptId`, certificación, versión, modo, `examId` nullable, `filters`, `status`, `questionCount`, `questions[]`. Las preguntas no exponen clave o feedback.
+
+Errores: 400 `attemptId is required` o `Attempt has no assigned questions`; 401 `Unauthorized`; 403 `Forbidden`; 404 `Attempt not found`; 500 `Unable to retrieve attempt questions`.
+
+### `PUT /attempts/{attemptId}/answers/{questionId}`
+
+Solo actualiza pregunta asignada de intento `IN_PROGRESS`. El body JSON es opcional; omitido equivale a `{}`. Acepta `selectedAnswers?: string[]` (default `[]`, opción vacía limpia respuesta) y `markedForReview?: boolean` (default `false`). Rechaza tipos/IDs inválidos, duplicados o más opciones que `selectCount`. Escritura de ANSWER y `answerRevision` es transaccional.
+
+200: `{message:"Answer updated", questionId, selectedAnswers, markedForReview, updatedAt}`.
+
+Errores: 400 `attemptId and questionId are required`, `Invalid JSON body`, `Invalid request body`, `selectedAnswers must be an array of strings`, `markedForReview must be a boolean`, `Duplicate answers are not allowed`, `Question is not assigned to this attempt`, `Invalid answer option`, `A maximum of {n} answers is allowed`; 401 `Unauthorized`; 403 `Forbidden`; 404 `Attempt not found`; 409 `Attempt is not in progress` o `Unable to update answer because the attempt state changed or a concurrent operation occurred`; 500 `Unable to update answer`.
+
+### `POST /attempts/{attemptId}/complete`
+
+No requiere body. Recupera answer key por versión exacta, clasifica respuestas, calcula `score` 0–100 a dos decimales, cuenta sin responder, calcula duración y actualiza META con condición de propietario/estado/revisión.
+
+200 devuelve datos de intento, `status=COMPLETED`, score y contadores, `startedAt`, `completedAt`, `durationSeconds`.
+
+Errores: 400 `attemptId is required` o `Attempt has no assigned questions`; 401 `Unauthorized`; 403 `Forbidden`; 404 `Attempt not found`; 409 `Attempt is not in progress`, `Attempt changed during completion. Please retry.` o `Attempt changed or was already completed. Please retry.`; 500 `Unable to complete attempt`.
+
+Una finalización doble concurrente permite una operación exitosa; la otra puede responder 409. Un cambio de respuesta en carrera también produce conflicto.
+
+### `GET /attempts/{attemptId}/result`
+
+Solo disponible cuando status es `COMPLETED`. Incluye preguntas, selección, `correctAnswers`, `isAnswered`, `isCorrect`, feedback y metadata. El cliente no debe mostrar el resultado durante la sesión activa.
+
+Errores: 400 `attemptId is required` o `Attempt has no assigned questions`; 401 `Unauthorized`; 403 `Forbidden`; 404 `Attempt not found`; 409 `Attempt is not completed`; 500 `Unable to retrieve attempt result`. En registros legacy, `score` o `completedAt` pueden no estar presentes si el atributo no existía.
+
+### `GET /users/me/attempts`
+
+Query parameters opcionales: `certificationId`, `examId`, `service`, `domain`, `concept`, `mode` (`EXAM|PRACTICE`), `status` (`IN_PROGRESS|COMPLETED`), `selectCount` (entero positivo), `limit` (1–100, default 20), `nextToken` (máximo 4096 caracteres). Filtra el GSI1 por el usuario del JWT, en orden descendente.
+
+200: `{items: UserAttempt[], count: number, nextToken: string | null}`. `nextToken` es opaco y ligado al usuario. La implementación puede devolver `items: []` con token; limita la búsqueda a 10 páginas DynamoDB por invocación.
+
+Errores: 400 `Invalid filter: {key}`, `mode must be EXAM or PRACTICE`, `status must be IN_PROGRESS or COMPLETED`, `selectCount must be a positive integer`, `limit must be an integer between 1 and 100`, `Invalid pagination token`; 401 `Unauthorized`; 500 `Unable to retrieve user attempts`.
+
+### `GET /users/me/statistics`
+
+Query parameters opcionales: `certificationId` (si está presente, no vacío) y `mode` (`EXAM|PRACTICE`). 200: `generatedAt`, `filters`, `summary`, `performanceTrend[]`, `byCertification[]`, `byMode[]`, `performance`. Métricas sin datos son nullable. El resumen usa historial paginado; el rendimiento detallado analiza como máximo los 20 intentos completados más recientes y reporta cobertura/truncamiento.
+
+Errores: 400 `Invalid certificationId` o `mode must be EXAM or PRACTICE`; 401 `Unauthorized`; 500 `Unable to retrieve user statistics`.
+
+## Guía de manejo HTTP
+
+`400` corregir entrada; `401` iniciar/renovar sesión; `403` no cambiar a otro usuario; `404` resolver entidad no disponible; `409` volver a leer estado real antes de reintentar; `500` fallo interno recuperable. El formato de errores generado por authorizer/API Gateway no está cubierto por `jsonResponse`.

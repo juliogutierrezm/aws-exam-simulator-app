@@ -3,6 +3,10 @@ import {
   type UserAttempt
 } from "./getUserAttempts.js";
 
+import {
+  getUserPerformance
+} from "./getUserPerformance.js";
+
 import type {
   AttemptMode
 } from "./createAttempt.js";
@@ -225,6 +229,7 @@ export const getUserStatistics = async (
 
   let nextToken: string | null = null;
 
+  // Retrieve the complete filtered attempt history.
   do {
     const response = await getUserAttempts({
       userId: input.userId,
@@ -253,6 +258,7 @@ export const getUserStatistics = async (
 
   } while (nextToken);
 
+  // General statistics.
   const summary = calculateSummary(attempts);
 
   const completedAttempts = attempts.filter(
@@ -260,6 +266,7 @@ export const getUserStatistics = async (
       attempt.status === "COMPLETED"
   );
 
+  // Historical performance trend.
   const performanceTrend = completedAttempts
     .filter(hasValidScore)
     .sort((a, b) =>
@@ -288,6 +295,7 @@ export const getUserStatistics = async (
         attempt.completedAt
     }));
 
+  // Group attempts by certification.
   const certificationGroups =
     new Map<string, UserAttempt[]>();
 
@@ -320,6 +328,7 @@ export const getUserStatistics = async (
       a.completedAttempts
     );
 
+  // Group statistics by attempt mode.
   const byMode = (
     ["EXAM", "PRACTICE"] as const
   ).map((mode) => ({
@@ -332,6 +341,13 @@ export const getUserStatistics = async (
     )
   }));
 
+  // Detailed question-level performance.
+  const performance = await getUserPerformance({
+    userId: input.userId,
+    attempts
+  });
+
+  // Consolidated dashboard response.
   return {
     generatedAt: new Date().toISOString(),
 
@@ -346,6 +362,8 @@ export const getUserStatistics = async (
 
     performanceTrend,
     byCertification,
-    byMode
+    byMode,
+
+    performance
   };
 };

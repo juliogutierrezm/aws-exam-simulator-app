@@ -44,14 +44,17 @@ resource "aws_lambda_function" "create_attempt" {
   filename         = data.archive_file.create_attempt_lambda.output_path
   source_code_hash = data.archive_file.create_attempt_lambda.output_base64sha256
 
-  role    = aws_iam_role.attempts_lambda.arn
-  handler = "handler.handler"
-  runtime = "nodejs24.x"
+  role        = aws_iam_role.attempts_lambda.arn
+  handler     = "handler.handler"
+  runtime     = "nodejs24.x"
+  timeout     = 15
+  memory_size = 256
 
   environment {
     variables = {
-      TABLE_NAME         = aws_dynamodb_table.user_data.name
-      CONTENT_TABLE_NAME = aws_dynamodb_table.content.name
+      TABLE_NAME             = aws_dynamodb_table.user_data.name
+      CONTENT_TABLE_NAME     = aws_dynamodb_table.content.name
+      ACTIVE_CATALOG_VERSION = var.active_catalog_version
     }
   }
 }
@@ -75,6 +78,7 @@ resource "aws_lambda_function" "get_attempt" {
   role    = aws_iam_role.attempts_lambda.arn
   handler = "handler.handler"
   runtime = "nodejs24.x"
+  timeout = 10
 
   environment {
     variables = {
@@ -102,10 +106,12 @@ resource "aws_lambda_function" "update_answer" {
   role    = aws_iam_role.attempts_lambda.arn
   handler = "handler.handler"
   runtime = "nodejs24.x"
+  timeout = 10
 
   environment {
     variables = {
-      TABLE_NAME = aws_dynamodb_table.user_data.name
+      TABLE_NAME         = aws_dynamodb_table.user_data.name
+      CONTENT_TABLE_NAME = aws_dynamodb_table.content.name
     }
   }
 }
@@ -129,6 +135,7 @@ resource "aws_lambda_function" "complete_attempt" {
   role    = aws_iam_role.attempts_lambda.arn
   handler = "handler.handler"
   runtime = "nodejs24.x"
+  timeout = 15
 
   environment {
     variables = {
@@ -157,6 +164,7 @@ resource "aws_lambda_function" "get_user_attempts" {
   role    = aws_iam_role.attempts_lambda.arn
   handler = "handler.handler"
   runtime = "nodejs24.x"
+  timeout = 15
 
   environment {
     variables = {
@@ -184,10 +192,12 @@ resource "aws_lambda_function" "query_questions" {
   role    = aws_iam_role.content_lambda.arn
   handler = "handler.handler"
   runtime = "nodejs24.x"
+  timeout = 10
 
   environment {
     variables = {
-      CONTENT_TABLE_NAME = aws_dynamodb_table.content.name
+      CONTENT_TABLE_NAME     = aws_dynamodb_table.content.name
+      ACTIVE_CATALOG_VERSION = var.active_catalog_version
     }
   }
 }
@@ -211,6 +221,66 @@ resource "aws_lambda_function" "get_result" {
   role    = aws_iam_role.attempts_lambda.arn
   handler = "handler.handler"
   runtime = "nodejs24.x"
+  timeout = 15
+
+  environment {
+    variables = {
+      TABLE_NAME         = aws_dynamodb_table.user_data.name
+      CONTENT_TABLE_NAME = aws_dynamodb_table.content.name
+    }
+  }
+}
+
+# ============================================================
+# Get attempt questions
+# ============================================================
+
+data "archive_file" "get_attempt_questions_lambda" {
+  type        = "zip"
+  source_file = "${local.lambda_source_path}/attempts/getQuestions/handler.js"
+  output_path = "${local.lambda_artifacts_path}/get-attempt-questions-lambda.zip"
+}
+
+resource "aws_lambda_function" "get_attempt_questions" {
+  function_name = "${var.project_name}-${var.environment}-get-attempt-questions"
+
+  filename         = data.archive_file.get_attempt_questions_lambda.output_path
+  source_code_hash = data.archive_file.get_attempt_questions_lambda.output_base64sha256
+
+  role    = aws_iam_role.attempts_lambda.arn
+  handler = "handler.handler"
+  runtime = "nodejs24.x"
+  timeout = 15
+
+  environment {
+    variables = {
+      TABLE_NAME         = aws_dynamodb_table.user_data.name
+      CONTENT_TABLE_NAME = aws_dynamodb_table.content.name
+    }
+  }
+}
+
+# ============================================================
+# Get user statistics
+# ============================================================
+
+data "archive_file" "get_user_statistics_lambda" {
+  type        = "zip"
+  source_file = "${local.lambda_source_path}/attempts/getStatistics/handler.js"
+  output_path = "${local.lambda_artifacts_path}/get-user-statistics-lambda.zip"
+}
+
+resource "aws_lambda_function" "get_user_statistics" {
+  function_name = "${var.project_name}-${var.environment}-get-user-statistics"
+
+  filename         = data.archive_file.get_user_statistics_lambda.output_path
+  source_code_hash = data.archive_file.get_user_statistics_lambda.output_base64sha256
+
+  role        = aws_iam_role.attempts_lambda.arn
+  handler     = "handler.handler"
+  runtime     = "nodejs24.x"
+  timeout     = 28
+  memory_size = 256
 
   environment {
     variables = {

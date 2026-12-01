@@ -3,6 +3,8 @@ import type {
   APIGatewayProxyResultV2
 } from "aws-lambda";
 
+import { jsonResponse } from "../../../shared/http/jsonResponse.js";
+
 import { getAttempt } from "../../../application/attempts/getAttempt.js";
 
 export const handler = async (
@@ -15,21 +17,23 @@ export const handler = async (
       event.requestContext.authorizer.jwt.claims.sub;
 
     if (!attemptId) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "attemptId is required"
-        })
-      };
+
+        }
+      );
     }
 
     if (!userId || typeof userId !== "string") {
-      return {
-        statusCode: 401,
-        body: JSON.stringify({
+      return jsonResponse(
+        401,
+        {
           message: "Unauthorized"
-        })
-      };
+
+        }
+      );
     }
 
     const items = await getAttempt(attemptId);
@@ -39,21 +43,23 @@ export const handler = async (
     );
 
     if (!metadata) {
-      return {
-        statusCode: 404,
-        body: JSON.stringify({
+      return jsonResponse(
+        404,
+        {
           message: "Attempt not found"
-        })
-      };
+
+        }
+      );
     }
 
     if (metadata.userId !== userId) {
-      return {
-        statusCode: 403,
-        body: JSON.stringify({
+      return jsonResponse(
+        403,
+        {
           message: "Forbidden"
-        })
-      };
+
+        }
+      );
     }
 
     const questionIds: string[] =
@@ -94,9 +100,9 @@ export const handler = async (
 
     const questionCount = questionIds.length;
 
-    return {
-      statusCode: 200,
-      body: JSON.stringify({
+    return jsonResponse(
+      200,
+      {
         attemptId: metadata.attemptId,
 
         certificationId: metadata.certificationId,
@@ -126,19 +132,21 @@ export const handler = async (
 
         questionIds,
         answers
-      })
-    };
+
+      }
+    );
   } catch (error) {
     console.error(
       "Error retrieving attempt",
       error
     );
 
-    return {
-      statusCode: 500,
-      body: JSON.stringify({
+    return jsonResponse(
+      500,
+      {
         message: "Unable to retrieve attempt"
-      })
-    };
+
+      }
+    );
   }
 };

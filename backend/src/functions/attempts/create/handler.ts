@@ -3,6 +3,8 @@ import type {
   APIGatewayProxyResultV2
 } from "aws-lambda";
 
+import { jsonResponse } from "../../../shared/http/jsonResponse.js";
+
 import { randomUUID } from "node:crypto";
 
 import {
@@ -24,12 +26,13 @@ export const handler = async (
       event.requestContext.authorizer.jwt.claims.sub;
 
     if (!userId || typeof userId !== "string") {
-      return {
-        statusCode: 401,
-        body: JSON.stringify({
+      return jsonResponse(
+        401,
+        {
           message: "Unauthorized"
-        })
-      };
+
+        }
+      );
     }
 
     let body;
@@ -39,12 +42,13 @@ export const handler = async (
         ? JSON.parse(event.body)
         : {};
     } catch {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "Invalid JSON body"
-        })
-      };
+
+        }
+      );
     }
 
     if (
@@ -52,23 +56,25 @@ export const handler = async (
       typeof body !== "object" ||
       Array.isArray(body)
     ) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "Invalid request body"
-        })
-      };
+
+        }
+      );
     }
 
     const mode: AttemptMode = body.mode ?? "EXAM";
 
     if (mode !== "EXAM" && mode !== "PRACTICE") {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "mode must be EXAM or PRACTICE"
-        })
-      };
+
+        }
+      );
     }
 
     const certificationId = body.certificationId;
@@ -77,12 +83,13 @@ export const handler = async (
       typeof certificationId !== "string" ||
       !certificationId.trim()
     ) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "certificationId is required"
-        })
-      };
+
+        }
+      );
     }
 
     const filters: AttemptFilters = {};
@@ -95,12 +102,13 @@ export const handler = async (
         typeof body.examId !== "string" ||
         !body.examId.trim()
       ) {
-        return {
-          statusCode: 400,
-          body: JSON.stringify({
+        return jsonResponse(
+          400,
+          {
             message: "examId is required for EXAM mode"
-          })
-        };
+
+          }
+        );
       }
 
       examId = body.examId.trim();
@@ -112,13 +120,14 @@ export const handler = async (
         body.questionCount < 1 ||
         body.questionCount > 100
       ) {
-        return {
-          statusCode: 400,
-          body: JSON.stringify({
+        return jsonResponse(
+          400,
+          {
             message:
               "questionCount must be an integer between 1 and 100"
-          })
-        };
+
+          }
+        );
       }
 
       questionCount = body.questionCount;
@@ -129,12 +138,13 @@ export const handler = async (
         typeof rawFilters !== "object" ||
         Array.isArray(rawFilters)
       ) {
-        return {
-          statusCode: 400,
-          body: JSON.stringify({
+        return jsonResponse(
+          400,
+          {
             message: "filters must be an object"
-          })
-        };
+
+          }
+        );
       }
 
       const stringFilters = [
@@ -152,13 +162,14 @@ export const handler = async (
             typeof value !== "string" ||
             !value.trim()
           ) {
-            return {
-              statusCode: 400,
-              body: JSON.stringify({
+            return jsonResponse(
+              400,
+              {
                 message:
                   `Invalid filter: ${key}`
-              })
-            };
+
+              }
+            );
           }
 
           filters[key] = value.trim();
@@ -170,13 +181,14 @@ export const handler = async (
           !Number.isInteger(rawFilters.selectCount) ||
           rawFilters.selectCount < 1
         ) {
-          return {
-            statusCode: 400,
-            body: JSON.stringify({
+          return jsonResponse(
+            400,
+            {
               message:
                 "selectCount must be a positive integer"
-            })
-          };
+
+            }
+          );
         }
 
         filters.selectCount =
@@ -218,9 +230,9 @@ export const handler = async (
       startedAt
     });
 
-    return {
-      statusCode: 201,
-      body: JSON.stringify({
+    return jsonResponse(
+      201,
+      {
         attemptId,
 
         certificationId: certificationId.trim(),
@@ -235,16 +247,18 @@ export const handler = async (
 
         questionCount: selection.questionIds.length,
         questionIds: selection.questionIds
-      })
-    };
+
+      }
+    );
   } catch (error) {
     if (error instanceof AttemptSelectionError) {
-      return {
-        statusCode: error.statusCode,
-        body: JSON.stringify({
-          message: error.message
-        })
-      };
+      return jsonResponse(
+        error.statusCode,
+        {
+            message: error.message
+
+        }
+      );
     }
 
     console.error(
@@ -252,11 +266,12 @@ export const handler = async (
       error
     );
 
-    return {
-      statusCode: 500,
-      body: JSON.stringify({
+    return jsonResponse(
+      500,
+      {
         message: "Unable to create attempt"
-      })
-    };
+
+      }
+    );
   }
 };

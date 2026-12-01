@@ -3,24 +3,13 @@ import type {
   APIGatewayProxyResultV2
 } from "aws-lambda";
 
+import { jsonResponse } from "../../../shared/http/jsonResponse.js";
+
 import {
   getUserStatistics,
   type GetUserStatisticsInput
 } from "../../../application/attempts/getUserStatistics.js";
 
-const jsonResponse = (
-  statusCode: number,
-  body: Record<string, unknown>
-): APIGatewayProxyResultV2 => ({
-  statusCode,
-
-  headers: {
-    "Content-Type": "application/json",
-    "Cache-Control": "no-store"
-  },
-
-  body: JSON.stringify(body)
-});
 
 export const handler = async (
   event: APIGatewayProxyEventV2WithJWTAuthorizer

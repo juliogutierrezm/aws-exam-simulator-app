@@ -3,6 +3,8 @@ import type {
   APIGatewayProxyResultV2
 } from "aws-lambda";
 
+import { jsonResponse } from "../../../shared/http/jsonResponse.js";
+
 import {
   getAttempt,
   getAttemptMetadata
@@ -56,21 +58,23 @@ export const handler = async (
       event.requestContext.authorizer.jwt.claims.sub;
 
     if (!attemptId) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "attemptId is required"
-        })
-      };
+
+        }
+      );
     }
 
     if (!userId || typeof userId !== "string") {
-      return {
-        statusCode: 401,
-        body: JSON.stringify({
+      return jsonResponse(
+        401,
+        {
           message: "Unauthorized"
-        })
-      };
+
+        }
+      );
     }
 
     // Read metadata before reading answers
@@ -78,30 +82,33 @@ export const handler = async (
       await getAttemptMetadata(attemptId);
 
     if (!metadata) {
-      return {
-        statusCode: 404,
-        body: JSON.stringify({
+      return jsonResponse(
+        404,
+        {
           message: "Attempt not found"
-        })
-      };
+
+        }
+      );
     }
 
     if (metadata.userId !== userId) {
-      return {
-        statusCode: 403,
-        body: JSON.stringify({
+      return jsonResponse(
+        403,
+        {
           message: "Forbidden"
-        })
-      };
+
+        }
+      );
     }
 
     if (metadata.status !== "IN_PROGRESS") {
-      return {
-        statusCode: 409,
-        body: JSON.stringify({
+      return jsonResponse(
+        409,
+        {
           message: "Attempt is not in progress"
-        })
-      };
+
+        }
+      );
     }
 
     const expectedAnswerRevision: number =
@@ -111,12 +118,13 @@ export const handler = async (
       metadata.questionIds ?? [];
 
     if (questionIds.length === 0) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "Attempt has no assigned questions"
-        })
-      };
+
+        }
+      );
     }
 
     if (
@@ -144,13 +152,14 @@ export const handler = async (
       (currentMetadata.answerRevision ?? 0) !==
         expectedAnswerRevision
     ) {
-      return {
-        statusCode: 409,
-        body: JSON.stringify({
+      return jsonResponse(
+        409,
+        {
           message:
             "Attempt changed during completion. Please retry."
-        })
-      };
+
+        }
+      );
     }
 
     const questions = await getQuestionsByIds({
@@ -258,9 +267,9 @@ export const handler = async (
       completedAt
     });
 
-    return {
-      statusCode: 200,
-      body: JSON.stringify({
+    return jsonResponse(
+      200,
+      {
         attemptId,
 
         certificationId: metadata.certificationId,
@@ -281,8 +290,9 @@ export const handler = async (
         startedAt: metadata.startedAt,
         completedAt,
         durationSeconds
-      })
-    };
+
+      }
+    );
   } catch (error) {
     if (
       error instanceof Error &&
@@ -293,13 +303,14 @@ export const handler = async (
           "TransactionConflictException"
       )
     ) {
-      return {
-        statusCode: 409,
-        body: JSON.stringify({
+      return jsonResponse(
+        409,
+        {
           message:
             "Attempt changed or was already completed. Please retry."
-        })
-      };
+
+        }
+      );
     }
 
     console.error(
@@ -307,11 +318,12 @@ export const handler = async (
       error
     );
 
-    return {
-      statusCode: 500,
-      body: JSON.stringify({
+    return jsonResponse(
+      500,
+      {
         message: "Unable to complete attempt"
-      })
-    };
+
+      }
+    );
   }
 };

@@ -1,0 +1,645 @@
+openapi: 3.1.0
+info:
+  title: CloudCase Hub API
+  version: unversioned
+  description: >-
+    Contrato derivado de handlers TypeScript y rutas Terraform DEV. Angular aún no
+    está completamente integrado. API Gateway puede generar errores con headers o
+    cuerpo distintos a los retornados por Lambda.
+servers:
+  - url: https://{apiId}.execute-api.us-east-1.amazonaws.com
+    description: HTTP API con stage $default; reemplazar apiId por el ID DEV.
+    variables:
+      apiId:
+        default: api-id
+security:
+  - CognitoJWT: []
+paths:
+  /questions:
+    get:
+      operationId: queryQuestions
+      summary: Consultar catálogo público
+      description: Requiere JWT Cognito. Devuelve un catálogo sanitizado (sin correctAnswers ni feedback), solo preguntas PUBLISHED de ACTIVE_CATALOG_VERSION. Sin examId usa Scan.
+      parameters:
+        - $ref: '#/components/parameters/examIdQuery'
+        - $ref: '#/components/parameters/certificationIdQuery'
+        - $ref: '#/components/parameters/domainQuery'
+        - $ref: '#/components/parameters/serviceQuery'
+        - $ref: '#/components/parameters/conceptQuery'
+        - name: selectCount
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          description: Default 50; maximum efectivo 100.
+          schema: { type: integer, minimum: 1, default: 50 }
+        - $ref: '#/components/parameters/nextTokenQuery'
+      responses:
+        '200':
+          description: Página del catálogo público sin clave ni feedback.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /attempts:
+    post:
+      operationId: createAttempt
+      summary: Crear examen o práctica
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateAttemptRequest' }
+            examples:
+              practice:
+                value: { mode: PRACTICE, certificationId: SAA-C03, questionCount: 10, filters: { service: amazon-s3, selectCount: 2 } }
+              exam:
+                value: { mode: EXAM, certificationId: SAA-C03, examId: saa-e01 }
+      responses:
+        '201':
+          description: Intento IN_PROGRESS creado.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttemptCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /attempts/{attemptId}:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+    get:
+      operationId: getAttempt
+      summary: Recuperar estado y respuestas guardadas
+      responses:
+        '200':
+          description: Estado del intento autenticado.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttemptState' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /attempts/{attemptId}/questions:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+    get:
+      operationId: getAttemptQuestions
+      summary: Recuperar preguntas públicas del intento
+      description: Recupera questionIds y catalogVersion fijados en META, sin answer key.
+      responses:
+        '200':
+          description: Preguntas asignadas.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttemptQuestions' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /attempts/{attemptId}/answers/{questionId}:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+      - name: questionId
+        in: path
+        required: true
+        schema: { type: string }
+    put:
+      operationId: updateAnswer
+      summary: Guardar o editar respuesta
+      description: Solo pregunta asignada en estado IN_PROGRESS; transacción actualiza respuesta y answerRevision.
+      requestBody:
+        required: false
+        description: If omitted, the handler uses selectedAnswers=[] and markedForReview=false.
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateAnswerRequest' }
+            example: { selectedAnswers: [A, C], markedForReview: true }
+      responses:
+        '200':
+          description: Respuesta persistida.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AnswerUpdated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /attempts/{attemptId}/complete:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+    post:
+      operationId: completeAttempt
+      summary: Finalizar y calcular score server-side
+      description: Sin body. Usa catálogo de versión fijada; actualización final condiciona userId, status y answerRevision.
+      responses:
+        '200':
+          description: Intento COMPLETED con score y contadores.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttemptCompleted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /attempts/{attemptId}/result:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+    get:
+      operationId: getAttemptResult
+      summary: Recuperar resultado y revisión
+      description: Solo COMPLETED; incluye correctAnswers y feedback.
+      responses:
+        '200':
+          description: Resultado por intento y pregunta.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttemptResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /users/me/attempts:
+    get:
+      operationId: getUserAttempts
+      summary: Listar historial propio
+      description: Orden descendente. nextToken es opaco/vinculado al usuario; una página puede estar vacía con token presente.
+      parameters:
+        - $ref: '#/components/parameters/certificationIdQuery'
+        - $ref: '#/components/parameters/examIdQuery'
+        - $ref: '#/components/parameters/serviceQuery'
+        - $ref: '#/components/parameters/domainQuery'
+        - $ref: '#/components/parameters/conceptQuery'
+        - name: mode
+          in: query
+          schema: { type: string, enum: [EXAM, PRACTICE] }
+        - name: status
+          in: query
+          schema: { type: string, enum: [IN_PROGRESS, COMPLETED] }
+        - name: selectCount
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - $ref: '#/components/parameters/nextTokenHistoryQuery'
+      responses:
+        '200':
+          description: Página de intentos.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserAttemptPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /users/me/statistics:
+    get:
+      operationId: getUserStatistics
+      summary: Consultar estadísticas propias
+      parameters:
+        - $ref: '#/components/parameters/certificationIdQuery'
+        - name: mode
+          in: query
+          schema: { type: string, enum: [EXAM, PRACTICE] }
+      responses:
+        '200':
+          description: Resumen y rendimiento detallado (máximo 20 intentos para el detalle).
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserStatistics' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+components:
+  securitySchemes:
+    CognitoJWT:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Enviar el AccessToken emitido por el Cognito User Pool de DEV como Bearer token.
+  parameters:
+    attemptId:
+      name: attemptId
+      in: path
+      required: true
+      schema: { type: string }
+    examIdQuery: { name: examId, in: query, schema: { type: string } }
+    certificationIdQuery: { name: certificationId, in: query, schema: { type: string } }
+    domainQuery: { name: domain, in: query, schema: { type: string } }
+    serviceQuery: { name: service, in: query, schema: { type: string } }
+    conceptQuery: { name: concept, in: query, schema: { type: string } }
+    nextTokenQuery:
+      name: nextToken
+      in: query
+      description: Token opaco del catálogo; no construir ni editar.
+      schema: { type: string }
+    nextTokenHistoryQuery:
+      name: nextToken
+      in: query
+      description: Token opaco de historial vinculado al usuario; máximo 4096 caracteres.
+      schema: { type: string, maxLength: 4096 }
+  headers:
+    CacheControl:
+      description: Lambda indica que la respuesta no debe almacenarse en cache.
+      schema: { type: string, const: no-store }
+  responses:
+    BadRequest:
+      description: Entrada inválida; message depende del handler.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/CacheControl' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: 'API Gateway puede rechazar antes de Lambda un JWT ausente/inválido con un formato de gateway no fijado aquí. Si Lambda recibe un contexto sin claim sub válido, el handler responde JSON {message: Unauthorized} mediante jsonResponse.'
+    Forbidden:
+      description: Intento ajeno al usuario autenticado.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/CacheControl' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: Intento o preguntas no encontrados.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/CacheControl' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: El intento cambió o ya se completó; volver a consultar estado.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/CacheControl' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServerError:
+      description: Error interno del handler o dependencia.
+      headers:
+        Cache-Control: { $ref: '#/components/headers/CacheControl' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties: { message: { type: string } }
+    AttemptMode: { type: string, enum: [EXAM, PRACTICE] }
+    AttemptStatus: { type: string, enum: [IN_PROGRESS, COMPLETED] }
+    AttemptFilters:
+      type: object
+      properties:
+        examId: { type: string }
+        domain: { type: string }
+        service: { type: string }
+        concept: { type: string }
+        selectCount: { type: integer, minimum: 1 }
+    CreateAttemptRequest:
+      type: object
+      required: [certificationId]
+      properties:
+        certificationId: { type: string, minLength: 1 }
+        mode: { $ref: '#/components/schemas/AttemptMode', default: EXAM }
+        examId: { type: string, minLength: 1, description: Required for EXAM; omitted mode defaults to EXAM. }
+        questionCount: { type: integer, minimum: 1, maximum: 100, description: Required for PRACTICE. }
+        filters: { $ref: '#/components/schemas/AttemptFilters' }
+      allOf:
+        - if: { properties: { mode: { const: EXAM } }, required: [mode] }
+          then: { required: [examId] }
+        - if: { not: { required: [mode] } }
+          then: { required: [examId] }
+        - if: { properties: { mode: { const: PRACTICE } }, required: [mode] }
+          then: { required: [questionCount] }
+    Option:
+      type: object
+      required: [id, text]
+      properties: { id: { type: string }, text: { type: string } }
+    QuestionBody:
+      type: object
+      required: [scenario, options]
+      properties:
+        scenario: { type: string }
+        options: { type: array, items: { $ref: '#/components/schemas/Option' } }
+    QuestionBase:
+      type: object
+      required: [questionId, examId, certificationId, catalogVersion, examDomain, selectCount, question]
+      properties:
+        questionId: { type: string }
+        examId: { type: string }
+        certificationId: { type: string }
+        catalogVersion: { type: string }
+        examDomain: { type: string }
+        selectCount: { type: integer }
+        question: { $ref: '#/components/schemas/QuestionBody' }
+    CatalogQuestion:
+      allOf:
+        - { $ref: '#/components/schemas/QuestionBase' }
+        - type: object
+          required: [bankIndex, metadata, references]
+          properties:
+            bankIndex: { type: integer }
+            metadata: { type: object, additionalProperties: true }
+            references: { type: array, items: { type: string } }
+    AttemptQuestion:
+      allOf:
+        - { $ref: '#/components/schemas/QuestionBase' }
+    ResultQuestion:
+      allOf:
+        - { $ref: '#/components/schemas/QuestionBase' }
+        - type: object
+          required: [selectedAnswers, correctAnswers, isAnswered, isCorrect, feedback, metadata]
+          properties:
+            selectedAnswers: { type: array, items: { type: string } }
+            correctAnswers: { type: array, items: { type: string } }
+            isAnswered: { type: boolean }
+            isCorrect: { type: boolean }
+            feedback: { $ref: '#/components/schemas/Feedback' }
+            metadata: { type: object, additionalProperties: true }
+    QuestionPage:
+      type: object
+      required: [items, nextToken]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CatalogQuestion' } }
+        nextToken: { type: [string, 'null'] }
+    AttemptCreated:
+      type: object
+      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, startedAt, questionCount, questionIds]
+      properties:
+        attemptId: { type: string }
+        certificationId: { type: string }
+        catalogVersion: { type: string }
+        mode: { $ref: '#/components/schemas/AttemptMode' }
+        examId: { type: [string, 'null'] }
+        filters: { $ref: '#/components/schemas/AttemptFilters' }
+        status: { const: IN_PROGRESS }
+        startedAt: { type: string, format: date-time }
+        questionCount: { type: integer }
+        questionIds: { type: array, items: { type: string } }
+    AttemptAnswer:
+      type: object
+      required: [questionId, selectedAnswers, markedForReview, updatedAt]
+      properties:
+        questionId: { type: string }
+        selectedAnswers: { type: array, items: { type: string } }
+        markedForReview: { type: boolean }
+        updatedAt: { type: [string, 'null'], format: date-time }
+    AttemptState:
+      type: object
+      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, completedAt, score, correctCount, incorrectCount, totalQuestions, questionCount, answeredCount, unansweredCount, markedForReviewCount, questionIds, answers]
+      properties:
+        attemptId: { type: string }
+        certificationId: { type: string }
+        catalogVersion: { type: string }
+        mode: { $ref: '#/components/schemas/AttemptMode' }
+        examId: { type: [string, 'null'] }
+        filters: { $ref: '#/components/schemas/AttemptFilters' }
+        status: { $ref: '#/components/schemas/AttemptStatus' }
+        startedAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+        score: { type: [number, 'null'] }
+        correctCount: { type: [integer, 'null'] }
+        incorrectCount: { type: [integer, 'null'] }
+        totalQuestions: { type: integer }
+        questionCount: { type: integer }
+        answeredCount: { type: integer }
+        unansweredCount: { type: integer }
+        markedForReviewCount: { type: integer }
+        questionIds: { type: array, items: { type: string } }
+        answers: { type: array, items: { $ref: '#/components/schemas/AttemptAnswer' } }
+    AttemptQuestions:
+      type: object
+      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, questionCount, questions]
+      properties:
+        attemptId: { type: string }
+        certificationId: { type: string }
+        catalogVersion: { type: string }
+        mode: { $ref: '#/components/schemas/AttemptMode' }
+        examId: { type: [string, 'null'] }
+        filters: { $ref: '#/components/schemas/AttemptFilters' }
+        status: { $ref: '#/components/schemas/AttemptStatus' }
+        questionCount: { type: integer }
+        questions: { type: array, items: { $ref: '#/components/schemas/AttemptQuestion' } }
+    UpdateAnswerRequest:
+      type: object
+      properties:
+        selectedAnswers: { type: array, items: { type: string } }
+        markedForReview: { type: boolean }
+    AnswerUpdated:
+      type: object
+      required: [message, questionId, selectedAnswers, markedForReview, updatedAt]
+      properties:
+        message: { const: Answer updated }
+        questionId: { type: string }
+        selectedAnswers: { type: array, items: { type: string } }
+        markedForReview: { type: boolean }
+        updatedAt: { type: string, format: date-time }
+    AttemptCompleted:
+      type: object
+      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, score, correctCount, incorrectCount, unansweredCount, totalQuestions, startedAt, completedAt, durationSeconds]
+      properties:
+        attemptId: { type: string }
+        certificationId: { type: string }
+        catalogVersion: { type: string }
+        mode: { $ref: '#/components/schemas/AttemptMode' }
+        examId: { type: [string, 'null'] }
+        filters: { $ref: '#/components/schemas/AttemptFilters' }
+        status: { const: COMPLETED }
+        score: { type: number, minimum: 0, maximum: 100 }
+        correctCount: { type: integer }
+        incorrectCount: { type: integer }
+        unansweredCount: { type: integer }
+        totalQuestions: { type: integer }
+        startedAt: { type: string, format: date-time }
+        completedAt: { type: string, format: date-time }
+        durationSeconds: { type: integer, minimum: 0 }
+    Feedback:
+      type: object
+      properties:
+        summary: { type: string }
+        incorrectOptions: { type: string }
+        keyClue: { type: string }
+    AttemptResult:
+      type: object
+      required: [attemptId, examId, certificationId, catalogVersion, mode, filters, status, correctCount, incorrectCount, unansweredCount, totalQuestions, durationSeconds, questions]
+      properties:
+        attemptId: { type: string }
+        examId: { type: [string, 'null'] }
+        certificationId: { type: string }
+        catalogVersion: { type: string }
+        mode: { $ref: '#/components/schemas/AttemptMode' }
+        filters: { $ref: '#/components/schemas/AttemptFilters' }
+        status: { const: COMPLETED }
+        score: { type: [number, 'null'] }
+        correctCount: { type: integer }
+        incorrectCount: { type: integer }
+        unansweredCount: { type: integer }
+        totalQuestions: { type: integer }
+        startedAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+        durationSeconds: { type: [integer, 'null'] }
+        questions: { type: array, items: { $ref: '#/components/schemas/ResultQuestion' } }
+    UserAttempt:
+      type: object
+      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, questionCount, totalQuestions, score, correctCount, incorrectCount, unansweredCount, completedAt, durationSeconds]
+      properties:
+        attemptId: { type: string }
+        certificationId: { type: string }
+        catalogVersion: { type: string }
+        mode: { $ref: '#/components/schemas/AttemptMode' }
+        examId: { type: [string, 'null'] }
+        filters: { $ref: '#/components/schemas/AttemptFilters' }
+        status: { $ref: '#/components/schemas/AttemptStatus' }
+        questionCount: { type: integer }
+        totalQuestions: { type: integer }
+        score: { type: [number, 'null'] }
+        correctCount: { type: [integer, 'null'] }
+        incorrectCount: { type: [integer, 'null'] }
+        unansweredCount: { type: [integer, 'null'] }
+        startedAt: { type: string, format: date-time }
+        completedAt: { type: [string, 'null'], format: date-time }
+        durationSeconds: { type: [integer, 'null'] }
+    UserAttemptPage:
+      type: object
+      required: [items, count, nextToken]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/UserAttempt' } }
+        count: { type: integer }
+        nextToken: { type: [string, 'null'] }
+    Summary:
+      type: object
+      required: [totalAttempts, completedAttempts, inProgressAttempts, completedExams, completedPractices, scoredAttempts, averageScore, bestScore, lowestScore, accuracy, totalQuestions, correctAnswers, incorrectAnswers, unansweredQuestions, accuracyQuestionCount, classifiedQuestionCount, totalDurationSeconds, averageDurationSeconds, durationAttemptsCount]
+      additionalProperties: true
+      properties:
+        totalAttempts: { type: integer }
+        completedAttempts: { type: integer }
+        inProgressAttempts: { type: integer }
+        completedExams: { type: integer }
+        completedPractices: { type: integer }
+        scoredAttempts: { type: integer }
+        averageScore: { type: [number, 'null'] }
+        bestScore: { type: [number, 'null'] }
+        lowestScore: { type: [number, 'null'] }
+        accuracy: { type: [number, 'null'] }
+        totalQuestions: { type: integer }
+        correctAnswers: { type: [integer, 'null'] }
+        incorrectAnswers: { type: [integer, 'null'] }
+        unansweredQuestions: { type: [integer, 'null'] }
+        accuracyQuestionCount: { type: integer }
+        classifiedQuestionCount: { type: integer }
+        totalDurationSeconds: { type: integer }
+        averageDurationSeconds: { type: [integer, 'null'] }
+        durationAttemptsCount: { type: integer }
+    PerformanceBucket:
+      type: object
+      required: [id, totalQuestions, correctCount, incorrectCount, unansweredCount, answeredCount, accuracy]
+      properties:
+        id: { type: string }
+        totalQuestions: { type: integer }
+        correctCount: { type: integer }
+        incorrectCount: { type: integer }
+        unansweredCount: { type: integer }
+        answeredCount: { type: integer }
+        accuracy: { type: [number, 'null'] }
+        selectCount: { type: integer }
+    UserStatistics:
+      type: object
+      required: [generatedAt, filters, summary, performanceTrend, byCertification, byMode, performance]
+      properties:
+        generatedAt: { type: string, format: date-time }
+        filters:
+          type: object
+          required: [certificationId, mode]
+          properties:
+            certificationId: { type: [string, 'null'] }
+            mode: { oneOf: [{ $ref: '#/components/schemas/AttemptMode' }, { type: 'null' }] }
+        summary: { $ref: '#/components/schemas/Summary' }
+        performanceTrend:
+          type: array
+          items:
+            type: object
+            required: [attemptId, certificationId, mode, examId, filters, score, questionCount, completedAt]
+            properties:
+              attemptId: { type: string }
+              certificationId: { type: string }
+              mode: { $ref: '#/components/schemas/AttemptMode' }
+              examId: { type: [string, 'null'] }
+              filters: { $ref: '#/components/schemas/AttemptFilters' }
+              score: { type: number }
+              questionCount: { type: integer }
+              completedAt: { type: [string, 'null'], format: date-time }
+        byCertification:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Summary' }
+              - type: object
+                required: [certificationId]
+                properties: { certificationId: { type: string } }
+        byMode:
+          type: array
+          items:
+            allOf:
+              - { $ref: '#/components/schemas/Summary' }
+              - type: object
+                required: [mode]
+                properties: { mode: { $ref: '#/components/schemas/AttemptMode' } }
+        performance:
+          type: object
+          required: [coverage, overall, byDomain, byService, byConcept, bySelectCount, byDifficulty, byArchitecturePattern]
+          properties:
+            coverage:
+              type: object
+              required: [totalCompletedAttempts, selectedAttempts, analyzedAttempts, skippedAttempts, maxAttempts, truncated, uniqueQuestions]
+              properties:
+                totalCompletedAttempts: { type: integer }
+                selectedAttempts: { type: integer }
+                analyzedAttempts: { type: integer }
+                skippedAttempts: { type: integer }
+                maxAttempts: { type: integer, const: 20 }
+                truncated: { type: boolean }
+                uniqueQuestions: { type: integer }
+            overall:
+              type: object
+              required: [totalQuestions, correctCount, incorrectCount, unansweredCount, accuracy]
+              properties:
+                totalQuestions: { type: integer }
+                correctCount: { type: integer }
+                incorrectCount: { type: integer }
+                unansweredCount: { type: integer }
+                accuracy: { type: [number, 'null'] }
+            byDomain: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
+            byService: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
+            byConcept: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
+            bySelectCount: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
+            byDifficulty: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
+            byArchitecturePattern: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }

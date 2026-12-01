@@ -1,3 +1,7 @@
+# ============================================================
+# Attempts Lambda execution role
+# ============================================================
+
 resource "aws_iam_role" "attempts_lambda" {
   name = "${var.project_name}-${var.environment}-attempts-lambda-role"
 
@@ -18,10 +22,18 @@ resource "aws_iam_role" "attempts_lambda" {
   })
 }
 
+# ============================================================
+# CloudWatch Logs permissions
+# ============================================================
+
 resource "aws_iam_role_policy_attachment" "attempts_lambda_basic_execution" {
   role       = aws_iam_role.attempts_lambda.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
+
+# ============================================================
+# User data permissions
+# ============================================================
 
 resource "aws_iam_role_policy" "attempts_dynamodb" {
   name = "${var.project_name}-${var.environment}-attempts-dynamodb"
@@ -50,6 +62,10 @@ resource "aws_iam_role_policy" "attempts_dynamodb" {
   })
 }
 
+# ============================================================
+# Read-only content permissions
+# ============================================================
+
 resource "aws_iam_role_policy" "attempts_content_read" {
   name = "${var.project_name}-${var.environment}-attempts-content-read"
   role = aws_iam_role.attempts_lambda.id
@@ -63,6 +79,7 @@ resource "aws_iam_role_policy" "attempts_content_read" {
 
         Action = [
           "dynamodb:Query",
+          "dynamodb:Scan",
           "dynamodb:GetItem",
           "dynamodb:BatchGetItem"
         ]

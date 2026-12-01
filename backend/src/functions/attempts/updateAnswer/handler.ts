@@ -3,6 +3,8 @@ import type {
   APIGatewayProxyResultV2
 } from "aws-lambda";
 
+import { jsonResponse } from "../../../shared/http/jsonResponse.js";
+
 import { getAttempt } from "../../../application/attempts/getAttempt.js";
 import { updateAnswer } from "../../../application/attempts/updateAnswer.js";
 import { getQuestionsByIds } from "../../../application/content/getQuestionsByIds.js";
@@ -21,21 +23,23 @@ export const handler = async (
       event.requestContext.authorizer.jwt.claims.sub;
 
     if (!attemptId || !questionId) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "attemptId and questionId are required"
-        })
-      };
+
+        }
+      );
     }
 
     if (!userId || typeof userId !== "string") {
-      return {
-        statusCode: 401,
-        body: JSON.stringify({
+      return jsonResponse(
+        401,
+        {
           message: "Unauthorized"
-        })
-      };
+
+        }
+      );
     }
 
     let body;
@@ -45,12 +49,13 @@ export const handler = async (
         ? JSON.parse(event.body)
         : {};
     } catch {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "Invalid JSON body"
-        })
-      };
+
+        }
+      );
     }
 
     if (
@@ -58,12 +63,13 @@ export const handler = async (
       typeof body !== "object" ||
       Array.isArray(body)
     ) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "Invalid request body"
-        })
-      };
+
+        }
+      );
     }
 
     const selectedAnswers =
@@ -80,22 +86,24 @@ export const handler = async (
           answer.trim().length > 0
       )
     ) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message:
             "selectedAnswers must be an array of strings"
-        })
-      };
+
+        }
+      );
     }
 
     if (typeof markedForReview !== "boolean") {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "markedForReview must be a boolean"
-        })
-      };
+
+        }
+      );
     }
 
     const uniqueAnswers: string[] = [
@@ -105,12 +113,13 @@ export const handler = async (
     if (
       uniqueAnswers.length !== selectedAnswers.length
     ) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "Duplicate answers are not allowed"
-        })
-      };
+
+        }
+      );
     }
 
     const items = await getAttempt(attemptId);
@@ -120,43 +129,47 @@ export const handler = async (
     );
 
     if (!metadata) {
-      return {
-        statusCode: 404,
-        body: JSON.stringify({
+      return jsonResponse(
+        404,
+        {
           message: "Attempt not found"
-        })
-      };
+
+        }
+      );
     }
 
     if (metadata.userId !== userId) {
-      return {
-        statusCode: 403,
-        body: JSON.stringify({
+      return jsonResponse(
+        403,
+        {
           message: "Forbidden"
-        })
-      };
+
+        }
+      );
     }
 
     if (metadata.status !== "IN_PROGRESS") {
-      return {
-        statusCode: 409,
-        body: JSON.stringify({
+      return jsonResponse(
+        409,
+        {
           message: "Attempt is not in progress"
-        })
-      };
+
+        }
+      );
     }
 
     const questionIds: string[] =
       metadata.questionIds ?? [];
 
     if (!questionIds.includes(questionId)) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message:
             "Question is not assigned to this attempt"
-        })
-      };
+
+        }
+      );
     }
 
     const catalogVersion =
@@ -186,22 +199,24 @@ export const handler = async (
     );
 
     if (hasInvalidAnswers) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message: "Invalid answer option"
-        })
-      };
+
+        }
+      );
     }
 
     if (uniqueAnswers.length > question.selectCount) {
-      return {
-        statusCode: 400,
-        body: JSON.stringify({
+      return jsonResponse(
+        400,
+        {
           message:
             `A maximum of ${question.selectCount} answers is allowed`
-        })
-      };
+
+        }
+      );
     }
 
     const updatedAt = new Date().toISOString();
@@ -215,28 +230,30 @@ export const handler = async (
       updatedAt
     });
 
-    return {
-      statusCode: 200,
-      body: JSON.stringify({
+    return jsonResponse(
+      200,
+      {
         message: "Answer updated",
         questionId,
         selectedAnswers: uniqueAnswers,
         markedForReview,
         updatedAt
-      })
-    };
+
+      }
+    );
   } catch (error) {
     if (
       error instanceof Error &&
       error.name === "TransactionCanceledException"
     ) {
-      return {
-        statusCode: 409,
-        body: JSON.stringify({
+      return jsonResponse(
+        409,
+        {
           message:
             "Unable to update answer because the attempt state changed or a concurrent operation occurred"
-        })
-      };
+
+        }
+      );
     }
 
     console.error(
@@ -244,11 +261,12 @@ export const handler = async (
       error
     );
 
-    return {
-      statusCode: 500,
-      body: JSON.stringify({
+    return jsonResponse(
+      500,
+      {
         message: "Unable to update answer"
-      })
-    };
+
+      }
+    );
   }
 };
