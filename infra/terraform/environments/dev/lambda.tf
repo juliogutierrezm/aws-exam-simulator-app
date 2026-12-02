@@ -146,6 +146,34 @@ resource "aws_lambda_function" "complete_attempt" {
 }
 
 # ============================================================
+# Cancel attempt
+# ============================================================
+
+data "archive_file" "cancel_attempt_lambda" {
+  type        = "zip"
+  source_file = "${local.lambda_source_path}/attempts/cancel/handler.js"
+  output_path = "${local.lambda_artifacts_path}/cancel-attempt-lambda.zip"
+}
+
+resource "aws_lambda_function" "cancel_attempt" {
+  function_name = "${var.project_name}-${var.environment}-cancel-attempt"
+
+  filename         = data.archive_file.cancel_attempt_lambda.output_path
+  source_code_hash = data.archive_file.cancel_attempt_lambda.output_base64sha256
+
+  role    = aws_iam_role.attempts_lambda.arn
+  handler = "handler.handler"
+  runtime = "nodejs24.x"
+  timeout = 10
+
+  environment {
+    variables = {
+      TABLE_NAME = aws_dynamodb_table.user_data.name
+    }
+  }
+}
+
+# ============================================================
 # Get user attempts
 # ============================================================
 
@@ -193,6 +221,33 @@ resource "aws_lambda_function" "query_questions" {
   handler = "handler.handler"
   runtime = "nodejs24.x"
   timeout = 10
+
+  environment {
+    variables = {
+      CONTENT_TABLE_NAME     = aws_dynamodb_table.content.name
+      ACTIVE_CATALOG_VERSION = var.active_catalog_version
+    }
+  }
+}
+
+# ============================================================
+# Question availability
+# ============================================================
+
+data "archive_file" "question_availability_lambda" {
+  type        = "zip"
+  source_file = "${local.lambda_source_path}/content/availability/handler.js"
+  output_path = "${local.lambda_artifacts_path}/question-availability-lambda.zip"
+}
+
+resource "aws_lambda_function" "question_availability" {
+  function_name    = "${var.project_name}-${var.environment}-question-availability"
+  filename         = data.archive_file.question_availability_lambda.output_path
+  source_code_hash = data.archive_file.question_availability_lambda.output_base64sha256
+  role             = aws_iam_role.content_lambda.arn
+  handler          = "handler.handler"
+  runtime          = "nodejs24.x"
+  timeout          = 30
 
   environment {
     variables = {

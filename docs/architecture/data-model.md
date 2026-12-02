@@ -63,6 +63,8 @@ Los atributos son strings en las claves; el resto de los atributos de DynamoDB e
 }
 ```
 
+Al descartar un intento, el registro META se conserva y pasa a `status: "CANCELLED"` con `cancelledAt`. Las respuestas ANSWER también se conservan para no borrar datos físicamente, pero un intento cancelado no se puede reanudar, modificar, finalizar ni consultar como resultado.
+
 ```json
 {
   "PK": "ATTEMPT#attempt-uuid",

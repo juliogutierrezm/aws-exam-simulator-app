@@ -116,6 +116,7 @@ export const handler = async (
 
         startedAt: metadata.startedAt,
         completedAt: metadata.completedAt ?? null,
+        cancelledAt: metadata.cancelledAt ?? null,
 
         score: metadata.score ?? null,
         correctCount: metadata.correctCount ?? null,

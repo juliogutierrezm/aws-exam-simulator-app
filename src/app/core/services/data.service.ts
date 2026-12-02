@@ -5,7 +5,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, shareReplay, catchError, throwError } from 'rxjs';
-import { Question } from '../models/question.model';
 import { AwsService } from '../models/aws-service.model';
 import { Concept } from '../models/concept.model';
 import { ExamDomain } from '../models/exam-domain.model';
@@ -15,18 +14,10 @@ import { AwsIconManifest } from '../models/aws-icon-manifest.model';
 export class DataService {
   private readonly http = inject(HttpClient);
 
-  private questions$?: Observable<Question[]>;
   private services$?: Observable<AwsService[]>;
   private concepts$?: Observable<Concept[]>;
   private domains$?: Observable<ExamDomain[]>;
   private iconManifest$?: Observable<AwsIconManifest>;
-
-  getQuestions(): Observable<Question[]> {
-    this.questions$ ??= this.http
-      .get<Question[]>('/data/questions.json')
-      .pipe(shareReplay(1), catchError(this.handleError('questions.json')));
-    return this.questions$;
-  }
 
   getServices(): Observable<AwsService[]> {
     this.services$ ??= this.http

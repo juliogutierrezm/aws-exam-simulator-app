@@ -1,36 +1,45 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { BehaviorSubject, of } from 'rxjs';
+import { ApiService } from '../../core/api/api.service';
+import { AttemptResult } from '../../core/api/api.models';
 import { DataService } from '../../core/services/data.service';
-import { LocalProgressService } from '../../core/services/local-progress.service';
-import { normalizeResult } from '../../core/models/quiz-result';
 import { ReviewComponent } from './review.component';
-import { Question } from '../../core/models/question.model';
 
-describe('Review rendered attempt detail', () => {
-  it('renders only failures of the selected result, including after changing resultId', async () => {
-    const params = new BehaviorSubject(convertToParamMap({ resultId: 'one' }));
-    const results = ['one', 'two'].map(id => normalizeResult({
-      resultId: id, sessionId: id, datasetVersion: '2.3', mode: 'exam',
-      config: { mode: 'exam', examId: 'saa-e03', questionCount: 2, timingMode: 'untimed' },
-      questionIds: ['right', id], responses: {
-        right: { questionId: 'right', selectedAnswerIds: ['A'], classification: 'correct' },
-        [id]: { questionId: id, selectedAnswerIds: ['B'], classification: 'incorrect' },
-      }, startedAt: '2026-09-13T12:00:00Z', completedAt: '2026-09-13T12:01:00Z',
-      correct: 1, incorrect: 1, unanswered: 0, durationSeconds: 60,
-    }));
-    const questions = ['right', 'one', 'two'].map(id => ({ id, generated_question: { scenario: id + ' scenario', options: [] } })) as unknown as Question[];
+describe('Review API detail rendering', () => {
+  it('renders only failures from the selected server result and reacts to route changes', async () => {
+    const params = new BehaviorSubject(convertToParamMap({ attemptId: 'one' }));
+    const question = (id: string, isCorrect: boolean) => ({
+      questionId: id, examId: 'saa-e03', certificationId: 'SAA-C03', catalogVersion: '1.0.0',
+      examDomain: 'secure-architectures', selectCount: 1,
+      question: { scenario: `${id} scenario`, options: [{ id: 'A', text: 'A answer' }, { id: 'B', text: 'B answer' }] },
+      selectedAnswers: ['B'], correctAnswers: ['A'], isAnswered: true, isCorrect,
+      feedback: { summary: `${id} feedback`, incorrectOptions: 'Not correct', keyClue: 'Clue' },
+    });
+    const result = (id: string): AttemptResult => ({
+      attemptId: id, examId: 'saa-e03', certificationId: 'SAA-C03', catalogVersion: '1.0.0',
+      mode: 'EXAM', filters: {}, status: 'COMPLETED', correctCount: 1, incorrectCount: 1,
+      unansweredCount: 0, totalQuestions: 2, completedAt: '2026-09-13T12:01:00Z', durationSeconds: 30,
+      questions: [question('right', true), question(id, false)],
+    });
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['getUserAttempts', 'getAttemptResult']);
+    api.getUserAttempts.and.returnValue(of({ items: [], count: 0, nextToken: null }));
+    api.getAttemptResult.and.callFake(id => of(result(id)));
     TestBed.configureTestingModule({ imports: [ReviewComponent], providers: [
       provideRouter([]), { provide: ActivatedRoute, useValue: { queryParamMap: params } },
-      { provide: LocalProgressService, useValue: { getResults: () => results } },
-      { provide: DataService, useValue: { getQuestions: () => of(questions), getServices: () => of([]), getDomains: () => of([]) } },
+      { provide: ApiService, useValue: api },
+      { provide: DataService, useValue: { getServices: () => of([]) } },
     ] });
     const fixture = TestBed.createComponent(ReviewComponent);
-    fixture.autoDetectChanges(); await fixture.whenStable();
+    fixture.autoDetectChanges();
+    await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('one scenario');
+    expect(fixture.nativeElement.textContent).toContain('30s');
     expect(fixture.nativeElement.textContent).not.toContain('right scenario');
-    expect(fixture.nativeElement.textContent).not.toContain('two scenario');
-    params.next(convertToParamMap({ resultId: 'two' })); await fixture.whenStable();
+    expect(api.getAttemptResult).toHaveBeenCalledWith('one');
+
+    params.next(convertToParamMap({ attemptId: 'two' }));
+    await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('two scenario');
     expect(fixture.nativeElement.textContent).not.toContain('one scenario');
   });

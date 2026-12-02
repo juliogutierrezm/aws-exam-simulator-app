@@ -1,7 +1,7 @@
 <main class="setup page-shell">
   <p class="eyebrow">{{ isExam ? 'MODO EXAMEN' : 'MODO PRÁCTICA' }}</p>
   <h1>{{ isExam ? 'Configura tu examen' : 'Configura tu práctica' }}</h1>
-  <p class="lede">{{ isExam ? 'Elige una simulación de 65 preguntas y define cómo quieres medir el tiempo.' : 'Elige un foco y recibe una explicación después de cada respuesta.' }}</p>
+  <p class="lede">{{ isExam ? 'Elige una simulación de 65 preguntas y define cómo quieres medir el tiempo.' : 'Elige un foco y recibe tu resultado al finalizar la sesión.' }}</p>
   @if (restoreMessage(); as message) { <p class="restore-message" role="status" aria-live="polite">{{ message }}</p> }
   <section class="setup-panel">
     @if (isExam) {
@@ -16,16 +16,44 @@
         </div>
       </fieldset>
     } @else {
-      <label><span class="field-label">Servicio AWS @if (selectedService(); as selected) { <app-aws-service-icon [iconKey]="selected.icon_key" [alt]="selected.name" [size]="28" /> }</span><select [ngModel]="serviceId()" (ngModelChange)="serviceId.set($event)"><option value="">Todos los servicios</option>@for (service of services(); track service.id) { @if (service.question_count > 0) { <option [value]="service.id">{{ service.name }}</option> } }</select></label>
-      <label>Dominio<select [ngModel]="domainId()" (ngModelChange)="domainId.set($event)"><option value="">Todos los dominios</option>@for (domain of domains(); track domain.id) { <option [value]="domain.id">{{ domain.name }}</option> }</select></label>
-      <fieldset><legend>Tipo de selección</legend><div class="filter-grid">@for (option of selectCountOptions; track option.label) { <button type="button" [class.selected]="selectedSelectCount() === option.value" [attr.aria-pressed]="selectedSelectCount() === option.value" (click)="selectedSelectCount.set(option.value)">{{ option.label }}</button> }</div></fieldset>
-      <fieldset><legend>Número de preguntas</legend><div class="count-grid">@for (option of validCountOptions(); track option) { <button type="button" [class.selected]="effectiveCount() === option" [attr.aria-pressed]="effectiveCount() === option" (click)="selectCount(option)">{{ option }}</button> } @if (availableCount() > 0) { <button type="button" [class.selected]="effectiveCount() === 0" [attr.aria-pressed]="effectiveCount() === 0" (click)="selectCount(0)">Todas ({{ availableCount() }})</button> }</div></fieldset>
+      <label><span class="field-label">Servicio AWS @if (selectedService(); as selected) { <app-aws-service-icon [iconKey]="selected.icon_key" [alt]="selected.name" [size]="28" /> }</span><select [ngModel]="serviceId()" (ngModelChange)="setService($event)"><option value="">Todos los servicios</option>@for (service of services(); track service.id) { <option [value]="service.id">{{ service.name }}</option> }</select></label>
+      <label>Dominio<select [ngModel]="domainId()" (ngModelChange)="setDomain($event)"><option value="">Todos los dominios</option>@for (domain of domains(); track domain.id) { <option [value]="domain.id">{{ domain.name }}</option> }</select></label>
+      <section class="availability-card" aria-live="polite" aria-atomic="true">
+        @if (availabilityLoading()) { <p role="status">Consultando preguntas disponibles…</p> }
+        @else if (availabilityError()) { <p class="empty" role="alert">No se pudo consultar la disponibilidad. Revisa tu conexión e inténtalo de nuevo.</p><button class="secondary" type="button" (click)="refreshAvailability()">Reintentar</button> }
+        @else if (availability(); as available) {
+          <strong>{{ availableForSelection() }} preguntas disponibles</strong>
+          <div class="availability-types"><span>Única: {{ available.bySelectCount[1] }}</span><span>Múltiple (2): {{ available.bySelectCount[2] }}</span><span>Múltiple (3): {{ available.bySelectCount[3] }}</span></div>
+          @if (availableForSelection() === 0) { <p role="status">No hay preguntas para esta combinación. Cambia los filtros para continuar.</p> }
+        }
+      </section>
+      <fieldset><legend>Tipo de selección</legend><div class="filter-grid">@for (option of selectCountOptions; track option.label) { <button type="button" [class.selected]="selectedSelectCount() === option.value" [disabled]="option.value !== null && (!availability() || availability()!.bySelectCount[option.value] === 0)" [attr.aria-pressed]="selectedSelectCount() === option.value" (click)="setSelectCount(option.value)">{{ option.label }} @if (option.value !== null && availability()) { · {{ availability()!.bySelectCount[option.value] }} }</button> }</div></fieldset>
+      <fieldset><legend>Número de preguntas</legend>
+        <label class="count-entry">Cantidad<input type="number" min="1" [max]="maxCount()" [disabled]="maxCount() === 0 || availabilityLoading() || availabilityError()" [ngModel]="count() || null" (ngModelChange)="setCount($event)" /></label>
+        <input class="count-slider" aria-label="Cantidad de preguntas" type="range" min="1" [max]="maxCount() || 1" [disabled]="maxCount() === 0 || availabilityLoading() || availabilityError()" [value]="rangeCount()" (input)="setCount($any($event.target).value)" />
+        <div class="count-grid">@for (option of quickCounts(); track option) { <button type="button" [class.selected]="count() === option" [attr.aria-pressed]="count() === option" (click)="selectCount(option)">{{ option }}</button> }<button type="button" [class.selected]="count() === maxCount()" [disabled]="maxCount() === 0 || availabilityLoading() || availabilityError()" [attr.aria-pressed]="count() === maxCount()" (click)="selectMaximum()">Máximo · {{ maxCount() }}</button></div>
+      </fieldset>
+      @if (count() > 0 && availability()) { <p class="availability"><strong>Resumen de la práctica:</strong> {{ practiceSummary() }} · máximo permitido {{ maxCount() }}.</p> }
     }
     @if (isExam) {
       <fieldset><legend>Tiempo</legend><div class="timing-grid"><label><input type="radio" name="timingMode" value="untimed" [ngModel]="timingMode()" (ngModelChange)="timingMode.set($event)" /> Sin límite</label><label><input type="radio" name="timingMode" value="stopwatch" [ngModel]="timingMode()" (ngModelChange)="timingMode.set($event)" /> Cronómetro</label><label><input type="radio" name="timingMode" value="countdown" [ngModel]="timingMode()" (ngModelChange)="timingMode.set($event)" /> Simulación 130 min</label></div></fieldset>
     }
-    @if (!availableCount()) { <p class="empty" aria-live="polite">No encontramos preguntas con esta combinación de filtros.<br>Prueba cambiando el dominio, el servicio o el tipo de selección.</p> } @else { <p class="availability" aria-live="polite">{{ isExam ? '65' : availableCount() }} preguntas disponibles</p> @if (!isExam && countWasAdjusted()) { <p class="adjustment" role="status">La cantidad se ajustó a {{ effectiveCount() }} por disponibilidad.</p> } }
+    @if (isExam) { <p class="availability">La disponibilidad y la cantidad final se confirman al crear el intento.</p> }
+    @if (activeAttemptsLoading()) { <p class="availability" role="status">Consultando tus intentos activos…</p> }
+    @if (activeAttemptsError(); as error) { <p class="empty" role="alert">{{ error }}</p> }
+    @if (activeAttempts().length) {
+      <section class="active-attempts" aria-label="Intentos activos">
+        <p role="status">Ya tienes un intento activo. Continúa para iniciar una nueva sesión.</p>
+        @for (attempt of activeAttempts(); track attempt.attemptId) {
+          <div class="active-attempt-actions">
+            <button class="secondary" type="button" (click)="resume(attempt)">Reanudar {{ attempt.mode === 'EXAM' ? 'examen' : 'práctica' }} · {{ attempt.questionCount }} preguntas</button>
+            <button class="secondary" type="button" [disabled]="!!cancelingAttemptId()" (click)="discardAttempt(attempt)">{{ cancelingAttemptId() === attempt.attemptId ? 'Descartando…' : 'Descartar intento' }}</button>
+          </div>
+        }
+      </section>
+    }
+    @if (cancelError(); as error) { <p class="empty" role="alert">{{ error }}</p> }
     @if (startError(); as error) { <p class="empty" role="alert">{{ error }}</p> }
-    <button class="start-button" type="button" [disabled]="!availableCount() || starting()" [attr.aria-disabled]="!availableCount() || starting()" (click)="start()">{{ starting() ? 'Iniciando…' : (isExam ? 'Comenzar examen' : 'Comenzar práctica') }} <span aria-hidden="true">↗</span></button>
+    <button class="start-button" type="button" [disabled]="starting() || activeAttempts().length > 0 || (!isExam && (availabilityLoading() || availabilityError() || maxCount() === 0))" [attr.aria-disabled]="starting() || activeAttempts().length > 0 || (!isExam && (availabilityLoading() || availabilityError() || maxCount() === 0))" (click)="start()">{{ starting() ? 'Iniciando…' : (isExam ? 'Comenzar examen' : 'Comenzar práctica') }} <span aria-hidden="true">↗</span></button>
   </section>
 </main>

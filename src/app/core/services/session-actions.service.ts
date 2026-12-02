@@ -96,4 +96,31 @@ export class SessionActionsService {
     const result = this.quiz.complete(questions);
     await this.router.navigate(['/results'], { state: { result } });
   }
+
+  async confirmRemoteFinish(mode: 'EXAM' | 'PRACTICE', unanswered: number): Promise<boolean> {
+    const choice = await this.ask({
+      title: mode === 'EXAM' ? '¿Finalizar el examen?' : '¿Finalizar la práctica?',
+      message: `Tienes ${unanswered} preguntas sin responder. La API guardará el resultado y ya no podrás cambiar las respuestas de este intento.`,
+      actions: [cancel, { id: 'finish', label: mode === 'EXAM' ? 'Finalizar examen' : 'Finalizar práctica', style: 'danger' }],
+    });
+    return choice === 'finish';
+  }
+
+  async confirmRemoteDiscard(mode: 'EXAM' | 'PRACTICE'): Promise<boolean> {
+    const choice = await this.ask({
+      title: mode === 'EXAM' ? '¿Descartar el examen?' : '¿Descartar la práctica?',
+      message: 'El progreso de este intento dejará de estar disponible. No se generará una calificación y podrás iniciar otro intento después.',
+      actions: [cancel, { id: 'discard', label: 'Descartar intento', style: 'danger' }],
+    });
+    return choice === 'discard';
+  }
+
+  async confirmLeaveRemote(mode: 'EXAM' | 'PRACTICE'): Promise<boolean> {
+    const choice = await this.ask({
+      title: mode === 'EXAM' ? '¿Quieres salir del examen?' : '¿Quieres salir de la práctica?',
+      message: 'El intento permanece guardado en tu cuenta. Podrás reanudarlo desde Inicio; el cronómetro visual continúa mientras estás fuera.',
+      actions: [cancel, { id: 'leave', label: 'Salir y conservar intento', style: 'primary' }],
+    });
+    return choice === 'leave';
+  }
 }

@@ -19,6 +19,11 @@ export type QueryQuestionsInput = {
   nextToken?: string;
 };
 
+export type QuestionAvailability = {
+  totalAvailable: number;
+  bySelectCount: { 1: number; 2: number; 3: number };
+};
+
 type PublicQuestion = {
   questionId: string;
   examId: string;
@@ -190,6 +195,67 @@ const matchesFilters = (
   }
 
   return true;
+};
+
+/** Counts published questions in the active catalog using one paginated DynamoDB traversal. */
+export const getQuestionAvailability = async (
+  input: Omit<QueryQuestionsInput, "limit" | "nextToken" | "selectCount">
+): Promise<QuestionAvailability> => {
+  const activeCatalogVersion = getActiveCatalogVersion();
+  const result: QuestionAvailability = {
+    totalAvailable: 0,
+    bySelectCount: { 1: 0, 2: 0, 3: 0 }
+  };
+  let lastEvaluatedKey: Record<string, unknown> | undefined;
+  const filterExpression = "#catalogStatus = :published AND #catalogVersion = :activeVersion";
+  const expressionAttributeNames = { "#catalogStatus": "status", "#catalogVersion": "catalogVersion" };
+  const expressionAttributeValues = { ":published": "PUBLISHED", ":activeVersion": activeCatalogVersion };
+
+  do {
+    const response = input.examId
+      ? await contentDocumentClient.send(new QueryCommand({
+          TableName: contentTableName,
+          IndexName: "GSI1",
+          KeyConditionExpression: "GSI1PK = :gsi1pk",
+          FilterExpression: filterExpression,
+          ProjectionExpression: "questionId, examId, certificationId, catalogVersion, examDomain, selectCount, #catalogStatus, #metadata.#primaryServices, #metadata.#mentionedServices, #metadata.#concepts",
+          ExpressionAttributeNames: {
+            ...expressionAttributeNames,
+            "#metadata": "metadata",
+            "#primaryServices": "primary_services",
+            "#mentionedServices": "mentioned_services",
+            "#concepts": "concepts"
+          },
+          ExpressionAttributeValues: { ...expressionAttributeValues, ":gsi1pk": `EXAM#${input.examId}` },
+          ...(lastEvaluatedKey ? { ExclusiveStartKey: lastEvaluatedKey } : {})
+        }))
+      : await contentDocumentClient.send(new ScanCommand({
+          TableName: contentTableName,
+          FilterExpression: filterExpression,
+          ProjectionExpression: "questionId, examId, certificationId, catalogVersion, examDomain, selectCount, #catalogStatus, #metadata.#primaryServices, #metadata.#mentionedServices, #metadata.#concepts",
+          ExpressionAttributeNames: {
+            ...expressionAttributeNames,
+            "#metadata": "metadata",
+            "#primaryServices": "primary_services",
+            "#mentionedServices": "mentioned_services",
+            "#concepts": "concepts"
+          },
+          ExpressionAttributeValues: expressionAttributeValues,
+          ...(lastEvaluatedKey ? { ExclusiveStartKey: lastEvaluatedKey } : {})
+        }));
+
+    for (const item of response.Items ?? []) {
+      if (!matchesFilters(item, input, activeCatalogVersion)) continue;
+      result.totalAvailable++;
+      const selectCount = Number(item.selectCount);
+      if (selectCount === 1 || selectCount === 2 || selectCount === 3) {
+        result.bySelectCount[selectCount]++;
+      }
+    }
+    lastEvaluatedKey = response.LastEvaluatedKey;
+  } while (lastEvaluatedKey);
+
+  return result;
 };
 
 export const queryQuestions = async (

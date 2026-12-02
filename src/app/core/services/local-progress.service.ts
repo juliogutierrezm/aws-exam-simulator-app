@@ -29,6 +29,16 @@ export class LocalProgressService {
     this.remove(SESSION_KEY);
   }
 
+  clearLegacyQuizProgress(): void {
+    this.remove(SESSION_KEY);
+    this.remove(PROGRESS_KEY);
+  }
+
+  clearProgressForLogout(): void {
+    this.remove(SESSION_KEY);
+    this.remove(PROGRESS_KEY);
+  }
+
   getResults(): QuizResult[] {
     return (this.read<ProgressState>(PROGRESS_KEY)?.results ?? []).map(normalizeResult);
   }

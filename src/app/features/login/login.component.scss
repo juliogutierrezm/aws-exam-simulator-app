@@ -1,0 +1,140 @@
+:host {
+  display: block;
+}
+
+.login-shell {
+  display: grid;
+  min-height: calc(100vh - 82px);
+  place-items: center;
+  padding-top: 2rem;
+  padding-bottom: 4rem;
+}
+
+.login-card {
+  width: min(100%, 440px);
+  padding: clamp(1.5rem, 5vw, 2.75rem);
+  color: var(--saa-text);
+  background: var(--saa-surface);
+  border: 1px solid var(--saa-border);
+  border-radius: 1.25rem;
+  box-shadow: 0 24px 70px color-mix(in srgb, var(--brand-primary) 10%, transparent);
+}
+
+.login-mark {
+  display: grid;
+  width: 3rem;
+  height: 3rem;
+  margin-bottom: 1.5rem;
+  place-items: center;
+  color: var(--brand-on-primary);
+  background: var(--brand-primary);
+  border-radius: 0.85rem;
+  font-size: 1.35rem;
+  font-weight: 800;
+}
+
+.eyebrow {
+  margin: 0 0 0.5rem;
+  color: var(--saa-accent);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 5vw, 2.25rem);
+  letter-spacing: -0.035em;
+}
+
+.login-copy,
+.login-footnote {
+  color: var(--saa-text-muted);
+}
+
+.login-copy {
+  margin: 0.8rem 0 1.75rem;
+}
+
+form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+label {
+  margin-top: 0.45rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.7rem 0.85rem;
+  color: var(--saa-text);
+  background: var(--saa-bg);
+  border: 1px solid var(--saa-border);
+  border-radius: 0.65rem;
+  font: inherit;
+}
+
+input:focus-visible {
+  border-color: var(--saa-accent);
+}
+
+.field-error,
+.form-error {
+  color: var(--saa-danger);
+  font-size: 0.85rem;
+}
+
+.form-error {
+  margin: 0.5rem 0 0;
+}
+
+.diagnostic-message {
+  margin: 0.25rem 0;
+  padding: 0.65rem 0.75rem;
+  color: var(--saa-text-secondary);
+  background: var(--saa-surface-alt);
+  border-radius: 0.5rem;
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+
+.sign-in-button {
+  min-height: 48px;
+  margin-top: 0.85rem;
+  padding: 0.75rem 1rem;
+  color: var(--brand-on-primary);
+  background: var(--saa-accent);
+  border: 0;
+  border-radius: 0.65rem;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 800;
+}
+
+.sign-in-button:hover:not(:disabled) {
+  background: var(--brand-interactive-hover);
+}
+
+.sign-in-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.login-footnote {
+  margin: 1.5rem 0 0;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+.home-link {
+  display: block;
+  margin-top: 1.35rem;
+  color: var(--saa-text-muted);
+  font-size: 0.78rem;
+  text-align: center;
+  text-decoration: none;
+}

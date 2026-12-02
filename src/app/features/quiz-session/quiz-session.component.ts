@@ -1,115 +1,196 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { DataService } from '../../core/services/data.service';
-import { QuizSessionService } from '../../core/services/quiz-session.service';
+import { AttemptSessionService, AnswerSaveStatus, ApiQuizSession } from '../../core/api/attempt-session.service';
 import { ExamTimerService } from '../../core/services/exam-timer.service';
-import { AwsService } from '../../core/models/aws-service.model';
-import { AwsServiceIconComponent } from '../../shared/components/aws-service-icon/aws-service-icon.component';
 import { SessionActionsService } from '../../core/services/session-actions.service';
 import { appFeatures } from '../../core/config/app-features.config';
 import { QuestionDiscussionComponent } from '../../shared/components/question-discussion/question-discussion.component';
 
-@Component({ selector: 'app-quiz-session', standalone: true, imports: [AwsServiceIconComponent, QuestionDiscussionComponent], templateUrl: './quiz-session.component.html', styleUrl: './quiz-session.component.scss', changeDetection: ChangeDetectionStrategy.OnPush })
+@Component({
+  selector: 'app-quiz-session',
+  standalone: true,
+  imports: [QuestionDiscussionComponent],
+  templateUrl: './quiz-session.component.html',
+  styleUrl: './quiz-session.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
 export class QuizSessionComponent {
   readonly questionDiscussionsEnabled = appFeatures.questionDiscussions;
-  private readonly data = inject(DataService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
-  readonly quiz = inject(QuizSessionService);
+  readonly quiz = inject(AttemptSessionService);
   private readonly actions = inject(SessionActionsService);
   readonly timer = inject(ExamTimerService);
-  readonly questions = toSignal(this.data.getQuestions(), { initialValue: [] });
-  readonly services = toSignal(this.data.getServices(), { initialValue: [] });
   readonly session = this.quiz.session;
-  readonly question = computed(() => { const id = this.quiz.currentQuestionId(); return this.questions().find((item) => item.id === id) ?? null; });
-  readonly selected = computed(() => this.question() ? this.session()?.answers[this.question()!.id]?.selectedAnswerIds ?? [] : []);
-  readonly isExam = computed(() => this.session()?.mode === 'exam');
-  readonly timingMode = computed(() => this.session()?.config.timingMode ?? 'untimed');
-  readonly hasImmediateFeedback = computed(() => !this.isExam() || this.timingMode() === 'untimed');
-  readonly checked = computed(() => this.hasImmediateFeedback() && this.question() ? Boolean(this.session()?.answers[this.question()!.id]) : false);
+  readonly loading = signal(true);
+  readonly loadError = signal<string | null>(null);
+  readonly finishBusy = signal(false);
+  readonly finishError = signal<string | null>(null);
+  readonly finishUncertain = signal(false);
+  readonly cancelBusy = signal(false);
+  readonly cancelError = signal<string | null>(null);
+  readonly isExam = computed(() => this.session()?.attempt.mode === 'EXAM');
+  readonly timingMode = computed(() => this.session()?.timingMode ?? 'untimed');
+  readonly question = this.quiz.currentQuestion;
+  readonly selected = computed(() => {
+    const questionId = this.question()?.questionId;
+    return questionId ? this.session()?.answers[questionId]?.selectedAnswers ?? [] : [];
+  });
+  readonly answeredCount = computed(() => Object.values(this.session()?.answers ?? {}).filter(answer => answer.selectedAnswers.length > 0).length);
+  readonly unansweredCount = computed(() => (this.session()?.attempt.questionIds.length ?? 0) - this.answeredCount());
+  readonly currentIndex = computed(() => this.session()?.currentIndex ?? 0);
+  readonly isLastQuestion = computed(() => this.currentIndex() + 1 >= (this.session()?.attempt.questionIds.length ?? 0));
+  readonly completedElsewhere = computed(() => this.session()?.attempt.status === 'COMPLETED');
+  readonly cancelledElsewhere = computed(() => this.session()?.attempt.status === 'CANCELLED');
   readonly isCountdown = computed(() => this.timingMode() === 'countdown');
   readonly isStopwatch = computed(() => this.timingMode() === 'stopwatch');
-  readonly currentServices = computed(() => {
-    const ids = this.question()?.metadata?.primary_services ?? [];
-    const services = new Map(this.services().map(service => [service.id, service]));
-    return ids.map(id => services.get(id)).filter((service): service is AwsService => Boolean(service));
-  });
-  readonly answeredCount = computed(() => Object.keys(this.session()?.answers ?? {}).length);
-  readonly unansweredCount = computed(() => (this.session()?.questionIds.length ?? 0) - this.answeredCount());
 
   constructor() {
-    if (!this.quiz.restore()) {
-      void this.router.navigate([this.route.snapshot.url[0]?.path === 'exam' ? '/exam' : '/practice'], {
-        state: { message: 'La sesión anterior no era válida y fue descartada. Puedes iniciar una nueva sesión.' },
-      });
+    const attemptId = this.route.snapshot.queryParamMap.get('attemptId');
+    if (!attemptId) {
+      this.loading.set(false);
+      this.loadError.set('No se encontró el identificador del intento. Ábrelo desde Inicio.');
       return;
     }
-    this.pending.set(this.session()?.pendingAnswers?.[this.quiz.currentQuestionId() ?? ''] ?? []);
-    effect(() => {
-      if (this.timer.expired() && this.session() && this.questions().length) {
-        this.finish();
+    void this.load(attemptId);
+  }
+
+  async load(attemptId = this.route.snapshot.queryParamMap.get('attemptId') ?? ''): Promise<void> {
+    if (!attemptId) return;
+    this.loading.set(true);
+    this.loadError.set(null);
+    try {
+      const session = await this.quiz.restoreAttempt(attemptId);
+      const expectedRoute = session.attempt.mode === 'EXAM' ? '/exam/session' : '/practice/session';
+      if (this.router.url.split('?')[0] !== expectedRoute) {
+        await this.router.navigate([expectedRoute], { queryParams: { attemptId } });
       }
+    } catch (error) {
+      if (error instanceof Error && error.name === 'AttemptCancelledError') {
+        await this.router.navigate(['/'], { state: { message: 'Este intento fue descartado y ya no se puede reanudar.' } });
+      } else if (error instanceof Error && error.message.includes('ya fue completado')) {
+        await this.router.navigate(['/results'], { queryParams: { attemptId } });
+      } else {
+        this.loadError.set(error instanceof Error ? error.message : 'No se pudo recuperar el intento.');
+      }
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  toggle(optionId: string): void {
+    const question = this.question();
+    const session = this.session();
+    if (!question || !session || session.attempt.status !== 'IN_PROGRESS') return;
+    const current = this.selected();
+    const next = question.selectCount === 1
+      ? [optionId]
+      : current.includes(optionId)
+        ? current.filter(id => id !== optionId)
+        : current.length < question.selectCount ? [...current, optionId] : current;
+    const optionIds = question.question.options.map(option => option.id);
+    next.sort((left, right) => optionIds.indexOf(left) - optionIds.indexOf(right));
+    this.quiz.setAnswer(question.questionId, {
+      selectedAnswers: next,
+      markedForReview: session.answers[question.questionId]?.markedForReview ?? false,
     });
   }
 
-  toggle(answerId: string): void {
-    const question = this.question();
-    if (!question || this.checked() || this.timer.expired()) return;
-    const current = this.hasImmediateFeedback() ? this.pending() : this.selected();
-    const next = question.select_count === 1
-      ? [answerId]
-      : current.includes(answerId) ? current.filter((id) => id !== answerId) : [...current, answerId];
-    if (next.length <= question.select_count) {
-      const optionIds = (question.generated_question?.options || question.source_question?.options || []).map(option => option.id);
-      const ordered = next.sort((left, right) => optionIds.indexOf(left) - optionIds.indexOf(right));
-      if (this.hasImmediateFeedback()) this.pending.set(ordered);
-      else this.quiz.answer(question, ordered);
+  next(): void {
+    const session = this.session();
+    if (!session) return;
+    if (session.currentIndex + 1 < session.attempt.questionIds.length) {
+      this.quiz.setCurrentIndex(session.currentIndex + 1);
+    } else {
+      void this.confirmFinish();
     }
   }
 
-  readonly pending = signal<string[]>([]);
-  check(): void { const question = this.question(); if (question && this.hasImmediateFeedback()) this.quiz.answer(question, this.pending()); }
-  next(): void {
-    if ((this.quiz.currentIndex() + 1) < (this.session()?.questionIds.length ?? 0)) {
-      this.quiz.next();
-      this.loadPending();
-    } else this.confirmFinish();
-  }
-  previous(): void { this.quiz.previous(); this.loadPending(); }
+  previous(): void { this.quiz.setCurrentIndex(this.currentIndex() - 1); }
+  goTo(index: number): void { this.quiz.setCurrentIndex(index); }
+
   toggleMarked(): void {
-    const id = this.question()?.id;
-    if (id) this.quiz.toggleMarked(id);
+    const questionId = this.question()?.questionId;
+    if (!questionId) return;
+    const answer = this.session()?.answers[questionId];
+    this.quiz.setMarked(questionId, !(answer?.markedForReview ?? false));
   }
-  goTo(index: number): void { this.quiz.goTo(index); this.loadPending(); }
-  isMarked(questionId: string): boolean { return this.session()?.markedForReview.includes(questionId) ?? false; }
-  confirmFinish(): void {
-    void this.actions.finish(this.questions());
+
+  isMarked(questionId: string): boolean {
+    return this.session()?.answers[questionId]?.markedForReview ?? false;
   }
-  finish(): void {
-    if (!this.session()) return;
-    this.actions.choose('cancel');
-    const result = this.quiz.complete(this.questions());
-    void this.router.navigate(['/results'], { state: { result } });
+
+  isAnswered(questionId: string): boolean {
+    return Boolean(this.session()?.answers[questionId]?.selectedAnswers.length);
   }
-  async canLeave(): Promise<boolean> {
-    if (!this.session()) return true;
-    const leave = await this.actions.leave();
-    if (leave && this.session() && this.hasImmediateFeedback() && !this.checked() && this.question()) {
-      this.quiz.savePending(this.question()!.id, this.pending());
+
+  saveStatus(questionId: string): AnswerSaveStatus {
+    return this.session()?.saveStatus[questionId] ?? 'idle';
+  }
+
+  retrySave(questionId: string): void { this.quiz.retryAnswer(questionId); }
+
+  async confirmFinish(): Promise<void> {
+    const session = this.session();
+    if (!session || session.attempt.status !== 'IN_PROGRESS' || this.finishBusy() || this.cancelBusy()) return;
+    if (!this.finishUncertain()) {
+      const confirmed = await this.actions.confirmRemoteFinish(session.attempt.mode, this.unansweredCount());
+      if (!confirmed || this.session()?.attempt.attemptId !== session.attempt.attemptId) return;
     }
-    return leave;
+    this.finishBusy.set(true);
+    this.finishError.set(null);
+    try {
+      const result = await this.quiz.completeAttempt();
+      if (result === 'still-in-progress') {
+        this.finishUncertain.set(false);
+        this.finishError.set('El servidor confirma que el intento sigue activo. Revisa el guardado y vuelve a finalizar cuando esté listo.');
+        return;
+      }
+      this.finishUncertain.set(false);
+      this.quiz.clearCurrent();
+      await this.router.navigate(['/results'], { queryParams: { attemptId: session.attempt.attemptId } });
+    } catch (error) {
+      this.finishUncertain.set(error instanceof Error && error.name === 'AttemptCompletionUncertainError');
+      this.finishError.set(error instanceof Error ? error.message : 'No se pudo finalizar el intento.');
+    } finally {
+      this.finishBusy.set(false);
+    }
   }
+
+  async canLeave(): Promise<boolean> {
+    const session: ApiQuizSession | null = this.session();
+    if (!session) return true;
+    return this.actions.confirmLeaveRemote(session.attempt.mode);
+  }
+
   exit(): void { void this.router.navigate(['/']); }
-  async discardSession(): Promise<void> {
-    if (await this.actions.discard()) await this.router.navigate(['/']);
+
+  async discard(): Promise<void> {
+    const session = this.session();
+    if (!session || session.attempt.status !== 'IN_PROGRESS' || this.cancelBusy() || this.finishBusy()) return;
+    if (!await this.actions.confirmRemoteDiscard(session.attempt.mode)) return;
+    if (this.session()?.attempt.attemptId !== session.attempt.attemptId) return;
+    this.cancelBusy.set(true);
+    this.cancelError.set(null);
+    try {
+      const status = await this.quiz.cancelAttempt(session.attempt.attemptId);
+      if (status === 'CANCELLED') {
+        await this.router.navigate(['/'], { state: { message: 'Intento descartado. Ya puedes iniciar otra práctica o examen.' } });
+      } else {
+        this.quiz.clearCurrent();
+        await this.router.navigate(['/results'], { queryParams: { attemptId: session.attempt.attemptId } });
+      }
+    } catch (error) {
+      this.cancelError.set(error instanceof Error ? error.message : 'No se pudo descartar el intento. El progreso se conserva; puedes reintentar.');
+    } finally {
+      this.cancelBusy.set(false);
+    }
   }
-  private loadPending(): void {
-    this.pending.set(this.session()?.pendingAnswers?.[this.quiz.currentQuestionId() ?? ''] ?? []);
+
+  openCompletedResult(): void {
+    const attemptId = this.session()?.attempt.attemptId;
+    if (!attemptId) return;
+    this.quiz.clearCurrent();
+    void this.router.navigate(['/results'], { queryParams: { attemptId } });
   }
-  isSelected(answerId: string): boolean { return (this.checked() ? this.selected() : this.pending()).includes(answerId); }
-  selectionCount(): number { return (this.checked() ? this.selected() : this.pending()).length; }
-  canCheck(): boolean { const question = this.question(); return Boolean(question && this.selectionCount() === question.select_count); }
-  isAnswered(questionId: string): boolean { return Boolean(this.session()?.answers[questionId]); }
-  isCorrect(answerId: string): boolean { return this.question()?.generated_correct_answers?.includes(answerId) ?? false; }
 }
