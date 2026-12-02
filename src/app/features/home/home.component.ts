@@ -9,6 +9,7 @@ import { DataService } from '../../core/services/data.service';
 import { ThemeService } from '../../core/services/theme.service';
 import { SessionActionsService } from '../../core/services/session-actions.service';
 import { AwsServiceIconComponent } from '../../shared/components/aws-service-icon/aws-service-icon.component';
+import { formatDuration } from '../../core/formatters/duration';
 
 @Component({
   selector: 'app-home',
@@ -19,6 +20,7 @@ import { AwsServiceIconComponent } from '../../shared/components/aws-service-ico
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class HomeComponent {
+  readonly formatDuration = formatDuration;
   private readonly data = inject(DataService);
   private readonly api = inject(ApiService);
   private readonly attemptSession = inject(AttemptSessionService);
@@ -93,14 +95,6 @@ export class HomeComponent {
 
   formatPercent(value: number | null | undefined): string {
     return value === null || value === undefined ? '—' : `${Math.round(value)}%`;
-  }
-
-  formatDuration(totalSeconds: number | null | undefined): string {
-    if (totalSeconds === null || totalSeconds === undefined) return '—';
-    const total = Math.max(0, Math.floor(totalSeconds));
-    const hours = Math.floor(total / 3_600);
-    const minutes = Math.floor((total % 3_600) / 60);
-    return hours ? `${hours}h ${minutes}m` : `${minutes} min`;
   }
 
   modeLabel(attempt: UserAttempt): string { return attempt.mode === 'EXAM' ? 'Examen' : 'Práctica'; }

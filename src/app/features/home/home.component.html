@@ -13,7 +13,7 @@
   </section>
 
   <section class="stats-grid" aria-label="Tu resumen de actividad">
-    <article><strong>{{ statisticsLoading() ? '…' : (summary()?.totalQuestions ?? '—') }}</strong><span>preguntas respondidas</span></article>
+    <article><strong>{{ statisticsLoading() ? '…' : (summary()?.totalQuestions ?? '—') }}</strong><span>preguntas en intentos completados</span></article>
     <article><strong>{{ statisticsLoading() ? '…' : (summary()?.completedAttempts ?? '—') }}</strong><span>intentos completados</span></article>
     <article><strong>{{ statisticsLoading() ? '…' : formatPercent(summary()?.accuracy) }}</strong><span>precisión</span></article>
     <article><strong>{{ statisticsLoading() ? '…' : formatDuration(summary()?.totalDurationSeconds) }}</strong><span>tiempo de estudio</span></article>

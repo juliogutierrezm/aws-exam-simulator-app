@@ -2,15 +2,15 @@
 
 ## Estado de la arquitectura
 
-**Desplegado en DEV según el estado reportado del proyecto:** el código Terraform inspeccionado define un Amazon Cognito User Pool y cliente web, una HTTP API de API Gateway con JWT authorizer, nueve rutas autenticadas y funciones Lambda Node.js 24.x que acceden a DynamoDB. Las funciones tienen roles IAM con permisos diferenciados; AWSLambdaBasicExecutionRole permite enviar logs a CloudWatch. El código fuente es TypeScript y esbuild genera bundles CommonJS para Lambda. Terraform administra los recursos del entorno DEV. Esta auditoría fue estática; no consultó el estado vivo de AWS.
+**Desplegado en DEV:** CloudCase Hub integra Angular 20 con Amazon Cognito y una HTTP API de API Gateway protegida por un JWT authorizer. Once rutas autenticadas invocan funciones Lambda Node.js 24.x que acceden a DynamoDB. Las funciones tienen roles IAM con permisos diferenciados; AWSLambdaBasicExecutionRole permite enviar logs a CloudWatch. El código fuente es TypeScript y esbuild genera bundles CommonJS para Lambda. Terraform administra los recursos del entorno DEV.
 
-**Estado del frontend:** Angular 20 mantiene actualmente su flujo principal sobre archivos JSON publicados y progreso local. No se encontró un cliente Angular conectado a Cognito o a las rutas reales. El componente de discusión usa datos mock. Las auditorías bajo `docs/audits/` son snapshots históricos del frontend; por ejemplo, `current-app-state.md` describe su estado en septiembre de 2026 y no debe leerse como inventario actual del backend.
+**Estado del frontend:** Angular autentica con Cognito, obtiene y renueva la sesión, adjunta el access token mediante un interceptor y protege las rutas privadas. Los intentos, respuestas, cancelaciones, resultados, historial y estadísticas se leen y persisten de forma remota. Los archivos estáticos conservan taxonomía, iconos y contenido de navegación; el banco privado de preguntas ya no se publica en el frontend. El componente de discusión y su mock se conservan detrás de una feature flag deshabilitada en DEV.
 
-**Arquitectura objetivo:** conectar Angular con Cognito para obtener JWT y con la HTTP API para que los intentos, respuestas y puntuaciones persistentes provengan del backend. La futura integración está descrita en [Frontend](../development/frontend-integration.md); este documento no afirma que ya exista.
+La integración vigente, sus flujos y limitaciones se detallan en [Frontend](../development/frontend-integration.md).
 
 ## Componentes y límites
 
-- **Angular:** aplicación web SPA; el estado y dataset actuales siguen siendo en gran medida locales.
+- **Angular:** SPA integrada con Cognito y la API; conserva estado efímero de UI y preferencias locales, mientras DynamoDB es la fuente persistente de intentos y resultados.
 - **Amazon Cognito User Pool:** identidad de usuarios. El cliente Terraform es público (`generate_secret = false`) y permite `ALLOW_USER_PASSWORD_AUTH` y `ALLOW_REFRESH_TOKEN_AUTH`.
 - **API Gateway HTTP API:** enruta solicitudes; valida JWT usando el issuer del User Pool y la audiencia del cliente Cognito. El stage `$default` usa auto-deploy.
 - **AWS Lambda:** handlers Node.js 24.x compilados desde TypeScript. Las capas `functions`, `application`, `infrastructure` y `shared` separan transporte, casos de uso, acceso a servicios y utilidades compartidas.
@@ -23,7 +23,7 @@
 ```mermaid
 flowchart LR
   Browser[Usuario / navegador]
-  Angular[Angular SPA<br/>dataset y progreso locales]
+  Angular[Angular SPA<br/>Cognito + API remota]
   Cognito[Cognito User Pool<br/>JWT]
   API[API Gateway HTTP API<br/>JWT authorizer]
   Lambda[Lambda Node.js 24<br/>TypeScript + esbuild]
@@ -37,8 +37,8 @@ flowchart LR
   TF[Terraform]
 
   Browser --> Angular
-  Angular -. integración objetivo .-> Cognito
-  Angular -. Authorization: Bearer JWT .-> API
+  Angular --> Cognito
+  Angular -->|Authorization: Bearer JWT| API
   Cognito -. issuer / audience .-> API
   API --> Lambda --> App --> Infra
   Lambda --> Shared
@@ -53,7 +53,7 @@ flowchart LR
   TF -. administra .-> Users
 ```
 
-Las líneas punteadas al frontend representan la integración futura; no son tráfico ya implementado por Angular. API Gateway permite CORS actualmente para `http://localhost:4200`, métodos `GET`, `POST`, `PUT`, `OPTIONS` y headers `authorization`, `content-type`, con credenciales desactivadas.
+API Gateway permite CORS actualmente para `http://localhost:4200`, métodos `GET`, `POST`, `PUT`, `OPTIONS` y headers `authorization`, `content-type`, con credenciales desactivadas.
 
 ## Capas Lambda
 
@@ -70,13 +70,13 @@ Las líneas punteadas al frontend representan la integración futura; no son tr�
 sequenceDiagram
   participant U as Usuario
   participant C as Cognito
-  participant A as Angular (objetivo)
+  participant A as Angular
   participant G as API Gateway
   participant L as Lambda
   participant D as DynamoDB
 
   U->>C: Inicia sesión
-  C-->>A: JWT (integración objetivo)
+  C-->>A: AccessToken e IdToken
   A->>G: Request + Authorization: Bearer JWT
   G->>G: Valida firma, issuer y audience
   G->>L: Evento HTTP API v2 autenticado
@@ -86,7 +86,7 @@ sequenceDiagram
   L-->>A: JSON + status HTTP
 ```
 
-El handler `health` existe para comprobación técnica y no forma parte de las nueve rutas de negocio documentadas. Cada ruta de negocio está configurada con `authorization_type = "JWT"`.
+El handler `health` existe para comprobación técnica y no forma parte de las once rutas de negocio documentadas. Cada ruta de negocio está configurada con `authorization_type = "JWT"`.
 
 ### Crear y resolver un intento
 

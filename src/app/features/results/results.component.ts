@@ -8,6 +8,7 @@ import { AttemptResult, ResultQuestion } from '../../core/api/api.models';
 import { ApiService } from '../../core/api/api.service';
 import { DataService } from '../../core/services/data.service';
 import { AwsServiceIconComponent } from '../../shared/components/aws-service-icon/aws-service-icon.component';
+import { formatDuration } from '../../core/formatters/duration';
 
 @Component({
   selector: 'app-results',
@@ -27,6 +28,7 @@ import { AwsServiceIconComponent } from '../../shared/components/aws-service-ico
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ResultsComponent {
+  readonly formatDuration = formatDuration;
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.queryParamMap);
@@ -67,17 +69,6 @@ export class ResultsComponent {
   scorePercent(result: AttemptResult): number {
     if (result.score !== null && result.score !== undefined) return Math.round(result.score);
     return result.totalQuestions ? Math.round(result.correctCount / result.totalQuestions * 100) : 0;
-  }
-
-  formatDuration(totalSeconds: number | null): string {
-    if (totalSeconds === null) return '—';
-    const total = Math.max(0, Math.floor(totalSeconds));
-    const hours = Math.floor(total / 3_600);
-    const minutes = Math.floor((total % 3_600) / 60);
-    const seconds = total % 60;
-    if (hours) return `${hours}h ${minutes}m ${seconds}s`;
-    if (minutes) return `${minutes}m ${seconds}s`;
-    return `${seconds}s`;
   }
 
   private describeError(error: unknown): string {

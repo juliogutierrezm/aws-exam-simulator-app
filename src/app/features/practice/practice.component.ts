@@ -64,6 +64,7 @@ export class PracticeComponent {
     return !availability ? 0 : type === null ? availability.totalAvailable : availability.bySelectCount[type];
   });
   readonly maxCount = computed(() => getPracticeCountLimit(this.availableForSelection()));
+  readonly rangeCount = computed(() => this.maxCount() > 0 ? this.count() : 1);
   readonly quickCounts = computed(() => [5, 10, 20, 30, 50].filter(value => value <= this.maxCount()));
   readonly practiceSummary = computed(() => {
     const type = this.selectedSelectCount();

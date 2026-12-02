@@ -131,4 +131,16 @@ describe('QuizSessionComponent API answer flow', () => {
     expect(remoteSession()?.attempt.attemptId).toBe('attempt-1');
     expect(component.cancelError()).toContain('No se pudo confirmar');
   });
+
+  it('does not render the mock discussion in an active DEV attempt', async () => {
+    const fixture = TestBed.createComponent(QuizSessionComponent);
+    fixture.autoDetectChanges();
+    await restoreAttempt.calls.mostRecent().returnValue;
+    const session = remoteSession()!;
+    remoteSession.set({ ...session, answers: { 'question-1': { selectedAnswers: ['A'], markedForReview: false } }, saveStatus: { 'question-1': 'saved' } });
+    await fixture.whenStable();
+
+    expect(fixture.nativeElement.querySelector('app-question-discussion')).toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Debate de la comunidad');
+  });
 });

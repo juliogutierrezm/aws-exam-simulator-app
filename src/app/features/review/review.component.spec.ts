@@ -19,7 +19,7 @@ describe('Review API detail rendering', () => {
     const result = (id: string): AttemptResult => ({
       attemptId: id, examId: 'saa-e03', certificationId: 'SAA-C03', catalogVersion: '1.0.0',
       mode: 'EXAM', filters: {}, status: 'COMPLETED', correctCount: 1, incorrectCount: 1,
-      unansweredCount: 0, totalQuestions: 2, completedAt: '2026-09-13T12:01:00Z', durationSeconds: 60,
+      unansweredCount: 0, totalQuestions: 2, completedAt: '2026-09-13T12:01:00Z', durationSeconds: 30,
       questions: [question('right', true), question(id, false)],
     });
     const api = jasmine.createSpyObj<ApiService>('ApiService', ['getUserAttempts', 'getAttemptResult']);
@@ -34,6 +34,7 @@ describe('Review API detail rendering', () => {
     fixture.autoDetectChanges();
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('one scenario');
+    expect(fixture.nativeElement.textContent).toContain('30s');
     expect(fixture.nativeElement.textContent).not.toContain('right scenario');
     expect(api.getAttemptResult).toHaveBeenCalledWith('one');
 

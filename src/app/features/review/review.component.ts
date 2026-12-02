@@ -8,6 +8,7 @@ import { ApiService } from '../../core/api/api.service';
 import { AttemptResult, AttemptMode, ResultQuestion, UserAttempt } from '../../core/api/api.models';
 import { DataService } from '../../core/services/data.service';
 import { AwsServiceIconComponent } from '../../shared/components/aws-service-icon/aws-service-icon.component';
+import { formatDuration } from '../../core/formatters/duration';
 
 interface ReviewFilters { mode: 'all' | AttemptMode; examId: string; serviceId: string; }
 
@@ -20,6 +21,7 @@ interface ReviewFilters { mode: 'all' | AttemptMode; examId: string; serviceId: 
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ReviewComponent {
+  readonly formatDuration = formatDuration;
   private readonly api = inject(ApiService);
   private readonly data = inject(DataService);
   private readonly router = inject(Router);
@@ -121,14 +123,6 @@ export class ReviewComponent {
 
   answerText(question: ResultQuestion, answerIds: string[]): string {
     return answerIds.map(id => `${id} — ${question.question.options.find(option => option.id === id)?.text ?? id}`).join('; ');
-  }
-
-  formatDuration(seconds: number | null): string {
-    if (seconds === null) return '—';
-    const total = Math.max(0, Math.floor(seconds));
-    const hours = Math.floor(total / 3_600);
-    const minutes = Math.floor((total % 3_600) / 60);
-    return hours ? `${hours}h ${minutes}m` : `${minutes} min`;
   }
 
   resultScore(attempt: UserAttempt): string {

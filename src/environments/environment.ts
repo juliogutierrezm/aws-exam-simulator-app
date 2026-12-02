@@ -6,6 +6,6 @@ export const environment = {
   cognitoUserPoolId: 'us-east-1_qhf8qT1NS',
   cognitoUserPoolClientId: '6dv8n3sr0i7g28ec1lhprskvns',
   features: {
-    questionDiscussions: true,
+    questionDiscussions: false,
   },
 } as const;
