@@ -57,14 +57,6 @@ describe('DataService', () => {
     reqs[0].flush([]);
   });
 
-  it('should load questions.json', () => {
-    service.getQuestions().subscribe(questions => {
-      expect(Array.isArray(questions)).toBe(true);
-    });
-    const req = httpMock.expectOne('/data/questions.json');
-    req.flush([]);
-  });
-
   it('should load aws-icon-manifest.json', () => {
     const mockManifest: AwsIconManifest = {
       'amazon-ec2': { file: 'Compute/Amazon-EC2.svg', name: 'Amazon EC2' },

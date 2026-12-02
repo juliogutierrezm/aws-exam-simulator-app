@@ -62,6 +62,18 @@ await build({
 
 await build({
   entryPoints: {
+    handler: "src/functions/attempts/cancel/handler.ts"
+  },
+  bundle: true,
+  platform: "node",
+  target: "node24",
+  format: "cjs",
+  outdir: "dist/attempts/cancel",
+  sourcemap: true
+});
+
+await build({
+  entryPoints: {
     handler: "src/functions/attempts/getUserAttempts/handler.ts"
   },
   bundle: true,
@@ -81,6 +93,18 @@ await build({
   target: "node24",
   format: "cjs",
   outdir: "dist/content/queryQuestions",
+  sourcemap: true
+});
+
+await build({
+  entryPoints: {
+    handler: "src/functions/content/availability/handler.ts"
+  },
+  bundle: true,
+  platform: "node",
+  target: "node24",
+  format: "cjs",
+  outdir: "dist/content/availability",
   sourcemap: true
 });
 

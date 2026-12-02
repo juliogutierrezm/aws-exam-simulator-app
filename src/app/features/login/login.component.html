@@ -1,0 +1,48 @@
+<main class="login-shell page-shell">
+  <section class="login-card" aria-labelledby="login-title">
+    <div class="login-mark" aria-hidden="true">C</div>
+    <p class="eyebrow">CLOUDCASE HUB</p>
+    <h1 id="login-title">Bienvenido de nuevo</h1>
+    <p class="login-copy">Inicia sesión para continuar con tu preparación para AWS.</p>
+
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <label for="username">Usuario</label>
+      <input
+        id="username"
+        type="text"
+        formControlName="username"
+        autocomplete="username"
+        required
+      />
+      @if (form.controls.username.touched && form.controls.username.invalid) {
+        <span class="field-error">Ingresa tu usuario.</span>
+      }
+
+      <label for="password">Contraseña</label>
+      <input
+        id="password"
+        type="password"
+        formControlName="password"
+        autocomplete="current-password"
+        required
+      />
+      @if (form.controls.password.touched && form.controls.password.invalid) {
+        <span class="field-error">Ingresa tu contraseña.</span>
+      }
+
+      @if (errorMessage()) {
+        <p class="form-error" role="alert">{{ errorMessage() }}</p>
+      }
+      @if (showDiagnostics && diagnosticMessage()) {
+        <p class="diagnostic-message" role="status" aria-live="polite">Diagnóstico DEV: {{ diagnosticMessage() }}</p>
+      }
+
+      <button class="sign-in-button" type="submit" [disabled]="auth.isSigningIn()">
+        {{ auth.isSigningIn() ? 'Iniciando sesión…' : 'Iniciar sesión' }}
+      </button>
+    </form>
+
+    <p class="login-footnote">Usa la cuenta que te proporcionó el administrador.</p>
+    <p class="home-link">CloudCase Hub · acceso seguro</p>
+  </section>
+</main>

@@ -112,6 +112,10 @@ flowchart TD
   Conditional -->|sí| Done[Persiste COMPLETED y responde HTTP 200]
   Conditional -->|no / carrera| Conflict[HTTP 409 y cliente vuelve a leer estado]
   Done --> Result[GET result incluye correctAnswers y feedback]
+  Session --> Cancel[POST cancel]
+  Cancel --> CancelConditional{owner y status IN_PROGRESS?}
+  CancelConditional -->|sí| Cancelled[Persiste CANCELLED y cancelledAt sin score]
+  CancelConditional -->|no / carrera| Conflict
 ```
 
 La carga de preguntas para una sesión activa no devuelve las respuestas correctas. El resultado posterior a completar sí; la finalización verifica revisión y estado para evitar sobrescribir una respuesta concurrente o aceptar dos finalizaciones.

@@ -66,6 +66,12 @@ export const handler = async (
       );
     }
 
+    if (metadata.status === "CANCELLED") {
+      return jsonResponse(409, {
+        message: "Cancelled attempts cannot be resumed"
+      });
+    }
+
     const questionIds: string[] =
       metadata.questionIds ?? [];
 

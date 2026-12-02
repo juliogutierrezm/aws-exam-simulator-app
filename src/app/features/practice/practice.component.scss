@@ -115,6 +115,45 @@ fieldset {
   border-color: var(--p-primary-color);
 }
 
+.count-grid button:disabled,
+.filter-grid button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.availability-card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--p-surface-border);
+  border-radius: 4px;
+  background: var(--p-content-background);
+}
+
+.availability-card p { margin: 0; }
+
+.availability-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  color: var(--p-text-muted-color);
+  font-size: 0.9rem;
+}
+
+.count-entry { max-width: 12rem; margin-top: 0.75rem; }
+
+.count-entry input {
+  width: 100%;
+  padding: 0.7rem;
+  color: var(--p-text-color);
+  background: var(--p-content-background);
+  border: 1px solid var(--p-surface-border);
+  border-radius: 3px;
+  font: inherit;
+}
+
+.count-slider { width: 100%; margin: 1rem 0 0.25rem; accent-color: var(--p-primary-color); }
+
 .exam-source {
   display: grid;
   gap: 0.2rem;
@@ -158,6 +197,24 @@ fieldset {
   padding: 1rem;
   color: var(--p-red-700);
   background: var(--p-red-50);
+}
+
+.active-attempts {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--p-surface-border);
+}
+
+.active-attempt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.active-attempt-actions button:disabled {
+  opacity: 0.55;
+  cursor: wait;
 }
 
 .start-button {

@@ -170,6 +170,39 @@ resource "aws_lambda_permission" "api_gateway_complete_attempt" {
 }
 
 # ============================================================
+# POST /attempts/{attemptId}/cancel
+# ============================================================
+
+resource "aws_apigatewayv2_integration" "cancel_attempt" {
+  api_id = aws_apigatewayv2_api.main.id
+
+  integration_type   = "AWS_PROXY"
+  integration_uri    = aws_lambda_function.cancel_attempt.invoke_arn
+  integration_method = "POST"
+
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "cancel_attempt" {
+  api_id = aws_apigatewayv2_api.main.id
+
+  route_key = "POST /attempts/{attemptId}/cancel"
+  target    = "integrations/${aws_apigatewayv2_integration.cancel_attempt.id}"
+
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_gateway_cancel_attempt" {
+  statement_id  = "AllowApiGatewayCancelAttempt"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.cancel_attempt.function_name
+  principal     = "apigateway.amazonaws.com"
+
+  source_arn = "${aws_apigatewayv2_api.main.execution_arn}/*/POST/attempts/*/cancel"
+}
+
+# ============================================================
 # GET /users/me/attempts
 # ============================================================
 
@@ -233,6 +266,34 @@ resource "aws_lambda_permission" "api_gateway_query_questions" {
   principal     = "apigateway.amazonaws.com"
 
   source_arn = "${aws_apigatewayv2_api.main.execution_arn}/*/GET/questions"
+}
+
+# ============================================================
+# GET /questions/availability
+# ============================================================
+
+resource "aws_apigatewayv2_integration" "question_availability" {
+  api_id                 = aws_apigatewayv2_api.main.id
+  integration_type       = "AWS_PROXY"
+  integration_uri        = aws_lambda_function.question_availability.invoke_arn
+  integration_method     = "POST"
+  payload_format_version = "2.0"
+}
+
+resource "aws_apigatewayv2_route" "question_availability" {
+  api_id             = aws_apigatewayv2_api.main.id
+  route_key          = "GET /questions/availability"
+  target             = "integrations/${aws_apigatewayv2_integration.question_availability.id}"
+  authorization_type = "JWT"
+  authorizer_id      = aws_apigatewayv2_authorizer.cognito.id
+}
+
+resource "aws_lambda_permission" "api_gateway_question_availability" {
+  statement_id  = "AllowApiGatewayQuestionAvailability"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.question_availability.function_name
+  principal     = "apigateway.amazonaws.com"
+  source_arn    = "${aws_apigatewayv2_api.main.execution_arn}/*/GET/questions/availability"
 }
 
 # ============================================================

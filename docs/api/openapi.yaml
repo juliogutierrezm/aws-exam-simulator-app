@@ -45,6 +45,26 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '500': { $ref: '#/components/responses/ServerError' }
+  /questions/availability:
+    get:
+      operationId: getQuestionAvailability
+      summary: Contar preguntas disponibles para una práctica
+      description: Requiere JWT Cognito. Cuenta solo preguntas PUBLISHED de ACTIVE_CATALOG_VERSION. Recorre todas las páginas DynamoDB y devuelve únicamente conteos, sin contenido de preguntas.
+      parameters:
+        - $ref: '#/components/parameters/certificationIdQuery'
+        - $ref: '#/components/parameters/examIdQuery'
+        - $ref: '#/components/parameters/domainQuery'
+        - $ref: '#/components/parameters/serviceQuery'
+        - $ref: '#/components/parameters/conceptQuery'
+      responses:
+        '200':
+          description: Conteos filtrados, sin enunciados, opciones, respuestas correctas ni feedback.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuestionAvailability' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
   /attempts:
     post:
       operationId: createAttempt
@@ -157,6 +177,27 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/AttemptCompleted' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /attempts/{attemptId}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+    post:
+      operationId: cancelAttempt
+      summary: Descartar un intento activo
+      description: Cambia IN_PROGRESS a CANCELLED con una condición de propietario y estado. Repetir la operación sobre un intento CANCELLED devuelve el mismo cancelledAt. No genera score ni resultado.
+      responses:
+        '200':
+          description: Intento cancelado o cancelación idempotente confirmada.
+          headers:
+            Cache-Control: { $ref: '#/components/headers/CacheControl' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AttemptCancelled' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -315,7 +356,7 @@ components:
       required: [message]
       properties: { message: { type: string } }
     AttemptMode: { type: string, enum: [EXAM, PRACTICE] }
-    AttemptStatus: { type: string, enum: [IN_PROGRESS, COMPLETED] }
+    AttemptStatus: { type: string, enum: [IN_PROGRESS, COMPLETED, CANCELLED] }
     AttemptFilters:
       type: object
       properties:
@@ -391,6 +432,20 @@ components:
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/CatalogQuestion' } }
         nextToken: { type: [string, 'null'] }
+    QuestionAvailability:
+      type: object
+      additionalProperties: false
+      required: [totalAvailable, bySelectCount]
+      properties:
+        totalAvailable: { type: integer, minimum: 0 }
+        bySelectCount:
+          type: object
+          additionalProperties: false
+          required: ['1', '2', '3']
+          properties:
+            '1': { type: integer, minimum: 0, description: Preguntas de selección única. }
+            '2': { type: integer, minimum: 0, description: Preguntas que requieren seleccionar dos opciones. }
+            '3': { type: integer, minimum: 0, description: Preguntas que requieren seleccionar tres opciones. }
     AttemptCreated:
       type: object
       required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, startedAt, questionCount, questionIds]
@@ -405,6 +460,13 @@ components:
         startedAt: { type: string, format: date-time }
         questionCount: { type: integer }
         questionIds: { type: array, items: { type: string } }
+    AttemptCancelled:
+      type: object
+      required: [attemptId, status, cancelledAt]
+      properties:
+        attemptId: { type: string }
+        status: { const: CANCELLED }
+        cancelledAt: { type: string, format: date-time }
     AttemptAnswer:
       type: object
       required: [questionId, selectedAnswers, markedForReview, updatedAt]
@@ -415,7 +477,7 @@ components:
         updatedAt: { type: [string, 'null'], format: date-time }
     AttemptState:
       type: object
-      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, completedAt, score, correctCount, incorrectCount, totalQuestions, questionCount, answeredCount, unansweredCount, markedForReviewCount, questionIds, answers]
+      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, completedAt, cancelledAt, score, correctCount, incorrectCount, totalQuestions, questionCount, answeredCount, unansweredCount, markedForReviewCount, questionIds, answers]
       properties:
         attemptId: { type: string }
         certificationId: { type: string }
@@ -426,6 +488,7 @@ components:
         status: { $ref: '#/components/schemas/AttemptStatus' }
         startedAt: { type: string, format: date-time }
         completedAt: { type: [string, 'null'], format: date-time }
+        cancelledAt: { type: [string, 'null'], format: date-time }
         score: { type: [number, 'null'] }
         correctCount: { type: [integer, 'null'] }
         incorrectCount: { type: [integer, 'null'] }

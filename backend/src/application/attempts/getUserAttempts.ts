@@ -132,6 +132,12 @@ const matchesFilters = (
     return false;
   }
 
+  // Older attempt records keep their original status; only explicitly
+  // cancelled records are excluded from the normal history and statistics.
+  if (item.status === "CANCELLED") {
+    return false;
+  }
+
   if (
     input.mode &&
     mode !== input.mode

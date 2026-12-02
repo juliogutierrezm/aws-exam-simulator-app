@@ -4,7 +4,7 @@ Contrato observado en handlers TypeScript y rutas de `infra/terraform/environmen
 
 ## Convenciones comunes
 
-- Las nueve rutas, incluido `GET /questions`, requieren `Authorization: Bearer <AccessToken>` de Cognito; API Gateway valida issuer y audience antes de invocar Lambda. `GET /questions` es un catálogo sanitizado, no una ruta anónima. El backend deriva propiedad de `requestContext.authorizer.jwt.claims.sub`; no enviar `userId`.
+- Las rutas requieren `Authorization: Bearer <AccessToken>` de Cognito; API Gateway valida issuer y audience antes de invocar Lambda. `GET /questions` y `GET /questions/availability` son rutas autenticadas. El backend deriva propiedad de `requestContext.authorizer.jwt.claims.sub`; no enviar `userId`.
 - Respuestas JSON de Lambda pasan por `shared/http/jsonResponse.ts`: `Content-Type: application/json; charset=utf-8`, `Cache-Control: no-store` y cuerpo `JSON.stringify`. Errores de authorizer/integración generados directamente por API Gateway pueden usar otros headers/cuerpos.
 - CORS de Terraform permite `http://localhost:4200`, métodos `GET`, `POST`, `PUT`, `OPTIONS`, headers `authorization`, `content-type`, credenciales desactivadas y `max_age=3600`. No está configurado para producción.
 - Los errores devueltos por handlers Lambda usan `{ "message": "..." }` y las cabeceras de `jsonResponse.ts`. Rechazos del JWT authorizer y errores de integración generados directamente por API Gateway no los construye `jsonResponse`; su cuerpo/cabeceras no están fijados por los handlers. Algunas rutas también devuelven 401 desde Lambda si falta `sub` en el contexto. Respuestas de registros históricos incluyen nullables y defaults descritos por sus campos.
@@ -16,11 +16,13 @@ Contrato observado en handlers TypeScript y rutas de `infra/terraform/environmen
 | Método y ruta | Éxito | Uso |
 |---|---:|---|
 | `GET /questions` | 200 | Catálogo público paginado y filtrado. |
+| `GET /questions/availability` | 200 | Conteo de preguntas disponibles por tipo de selección. |
 | `POST /attempts` | 201 | Crear examen o práctica. |
 | `GET /attempts/{attemptId}` | 200 | Estado y respuestas del propietario. |
 | `GET /attempts/{attemptId}/questions` | 200 | Preguntas públicas fijadas al intento. |
 | `PUT /attempts/{attemptId}/answers/{questionId}` | 200 | Guardar selección y flag de revisión. |
 | `POST /attempts/{attemptId}/complete` | 200 | Calcular y persistir resultado. |
+| `POST /attempts/{attemptId}/cancel` | 200 | Cancelar un intento activo sin generar resultado. |
 | `GET /attempts/{attemptId}/result` | 200 | Resultado completado y revisión. |
 | `GET /users/me/attempts` | 200 | Historial autenticado. |
 | `GET /users/me/statistics` | 200 | Resumen y rendimiento detallado. |
@@ -42,6 +44,23 @@ Authorization: Bearer <JWT>
 {"items":[{"questionId":"saa-e01-q001","examId":"saa-e01","certificationId":"SAA-C03","catalogVersion":"1.0.0","bankIndex":1,"examDomain":"secure-architectures","selectCount":1,"question":{"scenario":"Escenario de ejemplo","options":[{"id":"A","text":"Opción"}]},"metadata":{},"references":[]}],"nextToken":null}
 ```
 
+### `GET /questions/availability`
+
+Requiere AccessToken. Acepta `certificationId`, `examId`, `service`, `domain` y `concept`, con los mismos nombres/valores y reglas de coincidencia de `GET /questions`. Cuenta todas las páginas del catálogo y solo incluye registros `PUBLISHED` de `ACTIVE_CATALOG_VERSION`. Sin `examId` usa `Scan`; con `examId` consulta GSI1. La operación agrega en una sola pasada y proyecta solo campos necesarios para filtrar y agrupar.
+
+200 devuelve estrictamente `{totalAvailable, bySelectCount}`, donde `bySelectCount` contiene conteos para las claves `1`, `2` y `3`. No se devuelven enunciados, opciones, respuestas correctas ni feedback. `totalAvailable` representa los filtros enviados, y cada valor de `bySelectCount` es el subconjunto de ese total para el tipo correspondiente. Un resultado con cero es una respuesta válida, distinta de errores HTTP. El `POST /attempts` conserva la validación definitiva frente a cambios concurrentes en el catálogo.
+
+```http
+GET /questions/availability?certificationId=SAA-C03&service=amazon-s3&domain=design-resilient-architectures
+Authorization: Bearer <JWT>
+```
+
+```json
+{"totalAvailable":12,"bySelectCount":{"1":4,"2":5,"3":3}}
+```
+
+La lectura tiene coste de una traversía paginada de Query o Scan según filtros; `ProjectionExpression` reduce los bytes transferidos, aunque DynamoDB factura lecturas según los elementos evaluados. No se crean tablas ni índices nuevos.
+
 ### `POST /attempts`
 
 Crea y fija `questionIds` y `catalogVersion`. `certificationId` requerido no vacío. `mode` opcional (`EXAM|PRACTICE`, default `EXAM`). En EXAM, `examId` no vacío es requerido. En PRACTICE, `questionCount` entero 1–100 es requerido; `filters` opcional acepta `examId`, `domain`, `service`, `concept` como strings no vacíos y `selectCount` entero positivo. EXAM ordena por `bankIndex`; PRACTICE selecciona candidatos aleatoriamente.
@@ -58,11 +77,11 @@ Errores: 400 `Invalid JSON body`, `Invalid request body`, `mode must be EXAM or 
 
 Devuelve metadatos y respuestas guardadas del propietario. 200 incluye `questionIds`, `answers[]` (`questionId`, `selectedAnswers`, `markedForReview`, `updatedAt`) y contadores de preguntas/respondidas/revisión. Defaults históricos: `mode=EXAM`, `catalogVersion=1.0.0`, `filters={}`; scores/contadores/fechas faltantes son `null` según el campo.
 
-Errores: 400 `attemptId is required`; 401 `Unauthorized`; 403 `Forbidden`; 404 `Attempt not found`; 500 `Unable to retrieve attempt`.
+200 incluye `status`, `completedAt` y `cancelledAt`; `cancelledAt` es `null` para registros anteriores o estados no cancelados. Errores: 400 `attemptId is required`; 401 `Unauthorized`; 403 `Forbidden`; 404 `Attempt not found`; 500 `Unable to retrieve attempt`.
 
 ### `GET /attempts/{attemptId}/questions`
 
-Recupera preguntas públicas por IDs y versión guardada en META (fallback histórico `1.0.0`). 200 contiene `attemptId`, certificación, versión, modo, `examId` nullable, `filters`, `status`, `questionCount`, `questions[]`. Las preguntas no exponen clave o feedback.
+Recupera preguntas públicas por IDs y versión guardada en META (fallback histórico `1.0.0`). 200 contiene `attemptId`, certificación, versión, modo, `examId` nullable, `filters`, `status`, `questionCount`, `questions[]`. Las preguntas no exponen clave o feedback. Un intento cancelado no se puede reanudar y responde 409.
 
 Errores: 400 `attemptId is required` o `Attempt has no assigned questions`; 401 `Unauthorized`; 403 `Forbidden`; 404 `Attempt not found`; 500 `Unable to retrieve attempt questions`.
 
@@ -84,6 +103,14 @@ Errores: 400 `attemptId is required` o `Attempt has no assigned questions`; 401 
 
 Una finalización doble concurrente permite una operación exitosa; la otra puede responder 409. Un cambio de respuesta en carrera también produce conflicto.
 
+### `POST /attempts/{attemptId}/cancel`
+
+No requiere body. Solo el propietario puede cancelar un intento `IN_PROGRESS`. Actualiza únicamente META a `status=CANCELLED` y guarda `cancelledAt`; conserva META y ANSWER, no calcula score ni crea resultado. Repetir la cancelación de un intento cancelado es idempotente y devuelve su `cancelledAt` original. Un intento ya completado responde 409.
+
+La escritura está condicionada por propietario y estado. Guardado y finalización también exigen `IN_PROGRESS`, por lo que las carreras con cancelación se resuelven con una operación ganadora y un 409 para la otra. Ante un 409 o una respuesta de transporte incierta, el cliente debe consultar el estado remoto.
+
+200: `{attemptId, status:"CANCELLED", cancelledAt}`. Errores: 400 `attemptId is required`; 401 `Unauthorized`; 403 `Forbidden`; 404 `Attempt not found`; 409 `Attempt is not in progress` o conflicto concurrente; 500 `Unable to cancel attempt`.
+
 ### `GET /attempts/{attemptId}/result`
 
 Solo disponible cuando status es `COMPLETED`. Incluye preguntas, selección, `correctAnswers`, `isAnswered`, `isCorrect`, feedback y metadata. El cliente no debe mostrar el resultado durante la sesión activa.
@@ -94,7 +121,7 @@ Errores: 400 `attemptId is required` o `Attempt has no assigned questions`; 401 
 
 Query parameters opcionales: `certificationId`, `examId`, `service`, `domain`, `concept`, `mode` (`EXAM|PRACTICE`), `status` (`IN_PROGRESS|COMPLETED`), `selectCount` (entero positivo), `limit` (1–100, default 20), `nextToken` (máximo 4096 caracteres). Filtra el GSI1 por el usuario del JWT, en orden descendente.
 
-200: `{items: UserAttempt[], count: number, nextToken: string | null}`. `nextToken` es opaco y ligado al usuario. La implementación puede devolver `items: []` con token; limita la búsqueda a 10 páginas DynamoDB por invocación.
+200: `{items: UserAttempt[], count: number, nextToken: string | null}`. Los intentos `CANCELLED` se omiten del historial habitual y de las estadísticas. La paginación sigue avanzando por registros cancelados hasta completar la página visible o agotar su presupuesto de consulta; `nextToken` es opaco y ligado al usuario. La implementación puede devolver `items: []` con token; limita la búsqueda a 10 páginas DynamoDB por invocación.
 
 Errores: 400 `Invalid filter: {key}`, `mode must be EXAM or PRACTICE`, `status must be IN_PROGRESS or COMPLETED`, `selectCount must be a positive integer`, `limit must be an integer between 1 and 100`, `Invalid pagination token`; 401 `Unauthorized`; 500 `Unable to retrieve user attempts`.
 

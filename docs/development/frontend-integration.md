@@ -77,3 +77,21 @@ sequenceDiagram
 | 500 | Mostrar error recuperable; preservar `attemptId` para recuperar el estado del servidor. |
 
 Para rutas, schemas y errores detallados, consulta [Contrato API](../api/api-contract.md) y [OpenAPI](../api/openapi.yaml).
+# Disponibilidad de prácticas
+
+La pantalla de configuración consulta `GET /questions/availability` con `certificationId=SAA-C03` y los filtros activos de servicio y dominio. La consulta incluye las mismas credenciales JWT que el resto de `ApiService`. El backend devuelve conteos del catálogo activo publicado; el cliente nunca infiere disponibilidad a partir de una muestra paginada de preguntas.
+
+El selector de tipo usa los conteos `bySelectCount.1`, `.2` y `.3`; “Todas” usa `totalAvailable`. El total mostrado refleja el tipo elegido y los filtros. El selector permite enteros desde 1 hasta `min(disponibilidad, 100)`, límite vigente de `POST /attempts`. Se comparte una solicitud en vuelo por combinación y se cachean resultados en memoria durante la vida del componente. Las respuestas tardías quedan descartadas por secuencia de solicitud. Si el filtro nuevo reduce el máximo, se ajusta la selección existente. El intento vuelve a validar la disponibilidad en servidor al comenzar.
+
+La carga, el error de red y el resultado cero son estados separados; no se debe interpretar error como cero preguntas.
+
+## Criterios de aceptación para AWS DEV
+
+Con `ACTIVE_CATALOG_VERSION=1.0.0`, validar la respuesta real de `GET /questions/availability` autenticado:
+
+| Filtros | Total | Única | Múltiple (2) | Múltiple (3) |
+|---|---:|---:|---:|---:|
+| `certificationId=SAA-C03` | 520 | 434 | 71 | 15 |
+| `certificationId=SAA-C03&service=amazon-s3` (servicio principal o mencionado) | 152 | 128 | 23 | 1 |
+
+Estos números son criterios de validación de datos actuales de DEV, no valores del catálogo ni defaults del código. Esta corrección se valida localmente; la comparación con Lambda/DynamoDB DEV requiere ejecutar la prueba HTTP después de actualizar el despliegue y no se realiza aquí.
