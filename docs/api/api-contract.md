@@ -13,19 +13,27 @@ Contrato observado en handlers TypeScript y rutas de `infra/terraform/environmen
 
 ## Rutas
 
-| Método y ruta | Éxito | Uso |
-|---|---:|---|
-| `GET /questions` | 200 | Catálogo público paginado y filtrado. |
-| `GET /questions/availability` | 200 | Conteo de preguntas disponibles por tipo de selección. |
-| `POST /attempts` | 201 | Crear examen o práctica. |
-| `GET /attempts/{attemptId}` | 200 | Estado y respuestas del propietario. |
-| `GET /attempts/{attemptId}/questions` | 200 | Preguntas públicas fijadas al intento. |
-| `PUT /attempts/{attemptId}/answers/{questionId}` | 200 | Guardar selección y flag de revisión. |
-| `POST /attempts/{attemptId}/complete` | 200 | Calcular y persistir resultado. |
-| `POST /attempts/{attemptId}/cancel` | 200 | Cancelar un intento activo sin generar resultado. |
-| `GET /attempts/{attemptId}/result` | 200 | Resultado completado y revisión. |
-| `GET /users/me/attempts` | 200 | Historial autenticado. |
-| `GET /users/me/statistics` | 200 | Resumen y rendimiento detallado. |
+| Método y ruta                                                                                | Éxito | Uso                                                           |
+| -------------------------------------------------------------------------------------------- | ----: | ------------------------------------------------------------- |
+| `GET /questions`                                                                             |   200 | Catálogo público paginado y filtrado.                         |
+| `GET /questions/availability`                                                                |   200 | Conteo de preguntas disponibles por tipo de selección.        |
+| `POST /attempts`                                                                             |   201 | Crear examen o práctica.                                      |
+| `GET /attempts/{attemptId}`                                                                  |   200 | Estado y respuestas del propietario.                          |
+| `GET /attempts/{attemptId}/questions`                                                        |   200 | Preguntas públicas fijadas al intento.                        |
+| `PUT /attempts/{attemptId}/answers/{questionId}`                                             |   200 | Guardar selección y flag de revisión.                         |
+| `POST /attempts/{attemptId}/complete`                                                        |   200 | Calcular y persistir resultado.                               |
+| `POST /attempts/{attemptId}/cancel`                                                          |   200 | Cancelar un intento activo sin generar resultado.             |
+| `GET /attempts/{attemptId}/result`                                                           |   200 | Resultado completado y revisión.                              |
+| `GET /users/me/attempts`                                                                     |   200 | Historial autenticado.                                        |
+| `GET /users/me/statistics`                                                                   |   200 | Resumen y rendimiento detallado.                              |
+| `GET /attempts/{attemptId}/discussions/summary`                                              |   200 | Contadores agrupados de las preguntas del intento completado. |
+| `GET /attempts/{attemptId}/questions/{questionId}/discussions`                               |   200 | Página de comentarios principales.                            |
+| `GET /attempts/{attemptId}/questions/{questionId}/discussions/comments/{commentId}/replies`  |   200 | Página de respuestas bajo demanda.                            |
+| `POST /attempts/{attemptId}/questions/{questionId}/discussions/comments`                     |   201 | Crear comentario principal.                                   |
+| `POST /attempts/{attemptId}/questions/{questionId}/discussions/comments/{commentId}/replies` |   201 | Crear una respuesta.                                          |
+| `PATCH/DELETE /attempts/{attemptId}/questions/{questionId}/discussions/comments/{commentId}` |   200 | Editar/eliminar lógicamente comentario propio.                |
+| `PATCH/DELETE /attempts/{attemptId}/questions/{questionId}/discussions/replies/{replyId}`    |   200 | Editar/eliminar lógicamente respuesta propia.                 |
+| `PUT/DELETE .../comments/{commentId}/vote` y `.../replies/{replyId}/vote`                    |   200 | Votar útil o retirar voto, idempotentemente.                  |
 
 ### `GET /questions`
 
@@ -41,7 +49,26 @@ Authorization: Bearer <JWT>
 ```
 
 ```json
-{"items":[{"questionId":"saa-e01-q001","examId":"saa-e01","certificationId":"SAA-C03","catalogVersion":"1.0.0","bankIndex":1,"examDomain":"secure-architectures","selectCount":1,"question":{"scenario":"Escenario de ejemplo","options":[{"id":"A","text":"Opción"}]},"metadata":{},"references":[]}],"nextToken":null}
+{
+  "items": [
+    {
+      "questionId": "saa-e01-q001",
+      "examId": "saa-e01",
+      "certificationId": "SAA-C03",
+      "catalogVersion": "1.0.0",
+      "bankIndex": 1,
+      "examDomain": "secure-architectures",
+      "selectCount": 1,
+      "question": {
+        "scenario": "Escenario de ejemplo",
+        "options": [{ "id": "A", "text": "Opción" }]
+      },
+      "metadata": {},
+      "references": []
+    }
+  ],
+  "nextToken": null
+}
 ```
 
 ### `GET /questions/availability`
@@ -56,7 +83,7 @@ Authorization: Bearer <JWT>
 ```
 
 ```json
-{"totalAvailable":12,"bySelectCount":{"1":4,"2":5,"3":3}}
+{ "totalAvailable": 12, "bySelectCount": { "1": 4, "2": 5, "3": 3 } }
 ```
 
 La lectura tiene coste de una traversía paginada de Query o Scan según filtros; `ProjectionExpression` reduce los bytes transferidos, aunque DynamoDB factura lecturas según los elementos evaluados. No se crean tablas ni índices nuevos.
@@ -70,7 +97,12 @@ Crea y fija `questionIds` y `catalogVersion`. `certificationId` requerido no vac
 Errores: 400 `Invalid JSON body`, `Invalid request body`, `mode must be EXAM or PRACTICE`, `certificationId is required`, `examId is required for EXAM mode`, `questionCount must be an integer between 1 and 100`, `filters must be an object`, `Invalid filter: {key}`, `selectCount must be a positive integer`, `Only {n} questions match the selected criteria`; 401 `Unauthorized`; 404 `No questions match the selected criteria`; 500 `Unable to determine catalog version` o `Unable to create attempt`.
 
 ```json
-{"mode":"PRACTICE","certificationId":"SAA-C03","questionCount":10,"filters":{"service":"amazon-s3","selectCount":2}}
+{
+  "mode": "PRACTICE",
+  "certificationId": "SAA-C03",
+  "questionCount": 10,
+  "filters": { "service": "amazon-s3", "selectCount": 2 }
+}
 ```
 
 ### `GET /attempts/{attemptId}`
@@ -131,6 +163,24 @@ Query parameters opcionales: `certificationId` (si está presente, no vacío) y 
 
 Errores: 400 `Invalid certificationId` o `mode must be EXAM or PRACTICE`; 401 `Unauthorized`; 500 `Unable to retrieve user statistics`.
 
+### Question Discussions
+
+Todas las rutas requieren JWT Cognito, un `sub` válido, y un `attemptId` cuyo META pertenece al usuario autenticado, tiene `status=COMPLETED`, y contiene la pregunta en la versión indicada. `catalogVersion` es query requerido para las rutas por pregunta. Esto incluye preguntas correctas, incorrectas y omitidas. La ruta summary obtiene versión e IDs de META y solo acepta intentos completados propios.
+
+`GET /attempts/{attemptId}/discussions/summary` devuelve `{attemptId,catalogVersion,items,commentCount,replyCount}`; `items` contiene `{questionId,commentCount,replyCount}`. Usa BatchGet sobre las claves de metadatos conocidas, reintenta `UnprocessedKeys` hasta cinco veces y devuelve 0 cuando el META de discusión no existe.
+
+`GET .../discussions` lista comentarios en orden descendente por fecha; `GET .../comments/{commentId}/replies` lista respuestas ascendentes. Ambos aceptan `limit` (default 20, máximo 50) y `nextToken`. Respuesta: `{items,nextToken}`. Cada item devuelve `id`, `parentCommentId`, `authorAlias`, `content`, `helpfulCount`, `replyCount`, `hasVoted`, `isOwner`, `status`, `createdAt`, `updatedAt` y `version`. `isOwner` se calcula comparando el autor privado con el sujeto JWT autenticado; no se devuelve el identificador de autor. Siempre es falso para tombstones. Las conversaciones se cargan a demanda al expandir; no hay llamada HTTP por pregunta en la carga de revisión.
+
+Las publicaciones reciben `catalogVersion` por query y JSON `{requestId,commentId|replyId,content}`. Para respuesta, `parentCreatedAt` es query y el `commentId` padre está en la ruta. El texto se recorta, se almacena como texto plano, no puede quedar vacío ni superar 2.000 caracteres. UUID de solicitud y de entidad son obligatorios. Existe un intervalo mínimo de 5 segundos entre publicaciones de cada usuario; el rechazo es 429 `{message,retryAfterSeconds}` con `Retry-After`, ambos indican los segundos restantes.
+
+La idempotencia se acota por usuario y `requestId`. La huella SHA-256 cubre `questionId`, `catalogVersion`, tipo de participación, padre de una respuesta y contenido normalizado; `attemptId` solo autoriza el acceso al hilo y no forma parte de su identidad. La misma huella devuelve el recurso original; una huella distinta responde 409 sin escribir. Los registros temporales antiguos sin huella se actualizan de manera perezosa y condicional cuando el recurso activo permite reconstruir una huella coincidente. Discrepancias, tombstones legacy o datos insuficientes responden 409. No se ejecutan migraciones masivas.
+
+Los alias `Aprendiz-{10 dígitos hex}` se crean aleatoriamente y se persisten durante la primera publicación en el elemento privado `USER#{sub}/PROFILE`; jamás se deriva del username, email o sub. `PATCH` recibe `{expectedVersion,content}`. `DELETE` recibe `createdAt` y `expectedVersion` por query; para respuestas también `parentCommentId` y `parentCreatedAt`. El servidor comprueba `authorSub` contra JWT y cambia el contenido activo a tombstone. Las operaciones DELETE repetidas son idempotentes.
+
+Rutas de voto reciben `createdAt` por query; votos sobre respuestas también requieren `parentCommentId`. PUT y DELETE no requieren body y devuelven `{helpfulCount,voted}`. La clave `VOTE#{discussionPK}#{itemSK}` / `USER#{sub}` y transacciones condicionales imponen un voto por usuario y mantienen el contador ante concurrencia. Votos existentes se conservan cuando el contenido se elimina; no se aceptan votos nuevos sobre tombstones.
+
+Contadores activos se ajustan en la misma transacción que crear/eliminar. El tombstone del comentario principal permanece como marcador, oculta alias/contenido y conserva respuestas anteriores; ya no acepta respuestas, votos ni ediciones. Eliminar una respuesta decrementa una sola vez el contador de respuestas. Errores principales: 400 entrada/token inválido, 401 JWT, 403 intento/propietario, 404 recurso, 409 carrera/estado y 429 frecuencia. Los IDs, `createdAt`, `parentCommentId` y `parentCreatedAt` que aparecen en patch/delete/vote forman la clave directa DynamoDB; no se hace búsqueda por Scan ni por ID no indexado.
+
 ## Guía de manejo HTTP
 
-`400` corregir entrada; `401` iniciar/renovar sesión; `403` no cambiar a otro usuario; `404` resolver entidad no disponible; `409` volver a leer estado real antes de reintentar; `500` fallo interno recuperable. El formato de errores generado por authorizer/API Gateway no está cubierto por `jsonResponse`.
+`400` corregir entrada; `401` iniciar/renovar sesión; `403` no cambiar a otro usuario; `404` resolver entidad no disponible; `409` volver a leer estado real antes de reintentar; `429` esperar los segundos indicados en `retryAfterSeconds` (también presentes en `Retry-After`); `500` fallo interno recuperable. El formato de errores generado por authorizer/API Gateway no está cubierto por `jsonResponse`.

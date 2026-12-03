@@ -146,3 +146,15 @@ await build({
   outdir: "dist/attempts/getStatistics",
   sourcemap: true
 });
+
+await build({
+  entryPoints: {
+    handler: "src/functions/discussions/handler.ts"
+  },
+  bundle: true,
+  platform: "node",
+  target: "node24",
+  format: "cjs",
+  outdir: "dist/discussions",
+  sourcemap: true
+});

@@ -9,13 +9,16 @@ import { AttemptResult, AttemptMode, ResultQuestion, UserAttempt } from '../../c
 import { DataService } from '../../core/services/data.service';
 import { AwsServiceIconComponent } from '../../shared/components/aws-service-icon/aws-service-icon.component';
 import { formatDuration } from '../../core/formatters/duration';
+import { QuestionDiscussionComponent } from '../../shared/components/question-discussion/question-discussion.component';
+import { environment } from '../../../environments/environment';
+import { DiscussionSummary } from '../../core/api/api.models';
 
 interface ReviewFilters { mode: 'all' | AttemptMode; examId: string; serviceId: string; }
 
 @Component({
   selector: 'app-review',
   standalone: true,
-  imports: [RouterLink, FormsModule, DatePipe, AwsServiceIconComponent],
+  imports: [RouterLink, FormsModule, DatePipe, AwsServiceIconComponent, QuestionDiscussionComponent],
   templateUrl: './review.component.html',
   styleUrl: './review.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -37,6 +40,9 @@ export class ReviewComponent {
   readonly error = signal<string | null>(null);
   readonly detailError = signal<string | null>(null);
   readonly detailLoading = signal(false);
+  readonly discussionEnabled = environment.features.questionDiscussions;
+  readonly discussionSummary = signal<DiscussionSummary | null>(null);
+  readonly discussionCountDelta = signal({ comments: 0, replies: 0 });
   readonly selectedId = computed(() => this.params()?.get('attemptId') ?? '');
   readonly detailItems = computed(() => this.selectedResult()?.questions.filter(question =>
     !question.isCorrect && (this.includeUnanswered() || question.isAnswered)) ?? []);
@@ -98,7 +104,14 @@ export class ReviewComponent {
     this.detailError.set(null);
     this.selectedResult.set(null);
     try {
-      this.selectedResult.set(await firstValueFrom(this.api.getAttemptResult(attemptId)));
+      const result = await firstValueFrom(this.api.getAttemptResult(attemptId));
+      this.selectedResult.set(result);
+      this.discussionSummary.set(null);
+      this.discussionCountDelta.set({ comments: 0, replies: 0 });
+      if (this.discussionEnabled) {
+        try { this.discussionSummary.set(await firstValueFrom(this.api.getDiscussionSummary(attemptId))); }
+        catch { this.discussionSummary.set(null); }
+      }
     } catch {
       this.detailError.set('No pudimos cargar la revisión. El intento y su resultado se conservan en el servidor.');
     } finally {
@@ -127,5 +140,23 @@ export class ReviewComponent {
 
   resultScore(attempt: UserAttempt): string {
     return attempt.score === null ? 'Pendiente' : `${attempt.score}%`;
+  }
+
+  discussionCount(questionId: string, kind: 'comments' | 'replies'): number {
+    const item = this.discussionSummary()?.items.find(value => value.questionId === questionId);
+    return kind === 'comments' ? item?.commentCount ?? 0 : item?.replyCount ?? 0;
+  }
+
+  updateDiscussionCounts(delta: { comments: number; replies: number }): void {
+    this.discussionCountDelta.update(current => ({
+      comments: Math.max(0, current.comments + delta.comments),
+      replies: Math.max(0, current.replies + delta.replies),
+    }));
+  }
+
+  discussionTotal(kind: 'comments' | 'replies'): number {
+    const summary = this.discussionSummary();
+    const base = kind === 'comments' ? summary?.commentCount ?? 0 : summary?.replyCount ?? 0;
+    return Math.max(0, base + this.discussionCountDelta()[kind]);
   }
 }

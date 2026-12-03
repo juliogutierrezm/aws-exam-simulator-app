@@ -3,7 +3,18 @@ export type AttemptStatus = 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
 
 export interface ApiError {
   message: string;
+  retryAfterSeconds?: number;
 }
+
+export interface DiscussionItem {
+  id: string; parentCommentId: string | null; authorAlias: string | null; content: string | null;
+  helpfulCount: number; replyCount: number; hasVoted: boolean; isOwner: boolean; status: 'ACTIVE' | 'DELETED';
+  createdAt: string; updatedAt: string; version: number;
+}
+export interface DiscussionPage extends Page<DiscussionItem> {}
+export interface DiscussionSummaryItem { questionId: string; commentCount: number; replyCount: number; }
+export interface DiscussionSummary { attemptId: string; catalogVersion: string; items: DiscussionSummaryItem[]; commentCount: number; replyCount: number; }
+export interface DiscussionVote { helpfulCount: number; voted: boolean; }
 
 export interface AttemptFilters {
   examId?: string;
