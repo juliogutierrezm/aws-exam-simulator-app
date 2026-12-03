@@ -76,7 +76,13 @@ paths:
             schema: { $ref: '#/components/schemas/CreateAttemptRequest' }
             examples:
               practice:
-                value: { mode: PRACTICE, certificationId: SAA-C03, questionCount: 10, filters: { service: amazon-s3, selectCount: 2 } }
+                value:
+                  {
+                    mode: PRACTICE,
+                    certificationId: SAA-C03,
+                    questionCount: 10,
+                    filters: { service: amazon-s3, selectCount: 2 },
+                  }
               exam:
                 value: { mode: EXAM, certificationId: SAA-C03, examId: saa-e01 }
       responses:
@@ -225,6 +231,282 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/ServerError' }
+  /attempts/{attemptId}/discussions/summary:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+    get:
+      operationId: getAttemptDiscussionSummary
+      summary: Recuperar contadores agrupados de discusiones
+      description: Solo intento completado propio. Lee metadatos por las claves pregunta/versión del intento; conversaciones inexistentes retornan cero.
+      responses:
+        '200':
+          description: Contadores de todas las preguntas del intento.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiscussionSummary' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /attempts/{attemptId}/questions/{questionId}/discussions:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+      - $ref: '#/components/parameters/questionId'
+      - $ref: '#/components/parameters/catalogVersionQuery'
+    get:
+      operationId: listQuestionDiscussionComments
+      summary: Listar comentarios principales
+      description: Requiere intento propio completado que incluya la pregunta y versión exactas. Orden descendente por creación.
+      parameters:
+        - $ref: '#/components/parameters/discussionLimit'
+        - $ref: '#/components/parameters/discussionNextToken'
+      responses:
+        '200':
+          description: Página de comentarios y contador activo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiscussionPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      operationId: createQuestionDiscussionComment
+      summary: Publicar comentario principal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DiscussionCreateRequest' }
+      responses:
+        '201':
+          description: Comentario creado; el alias privado se crea en la primera publicación.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiscussionItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /attempts/{attemptId}/questions/{questionId}/discussions/comments/{commentId}/replies:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+      - $ref: '#/components/parameters/questionId'
+      - $ref: '#/components/parameters/commentId'
+      - $ref: '#/components/parameters/catalogVersionQuery'
+    get:
+      operationId: listQuestionDiscussionReplies
+      summary: Listar respuestas de un comentario
+      description: Un nivel. Orden ascendente. `parentCreatedAt` localiza directamente el comentario principal.
+      parameters:
+        - $ref: '#/components/parameters/parentCreatedAtQuery'
+        - $ref: '#/components/parameters/discussionLimit'
+        - $ref: '#/components/parameters/discussionNextToken'
+      responses:
+        '200':
+          description: Página de respuestas.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiscussionPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      operationId: createQuestionDiscussionReply
+      summary: Publicar respuesta de nivel uno
+      parameters:
+        - $ref: '#/components/parameters/parentCreatedAtQuery'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DiscussionReplyCreateRequest' }
+      responses:
+        '201':
+          description: Respuesta creada.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DiscussionItem' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/ServerError' }
+  /attempts/{attemptId}/questions/{questionId}/discussions/comments/{commentId}:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+      - $ref: '#/components/parameters/questionId'
+      - $ref: '#/components/parameters/commentId'
+      - $ref: '#/components/parameters/catalogVersionQuery'
+      - $ref: '#/components/parameters/discussionCreatedAtQuery'
+    patch:
+      operationId: editQuestionDiscussionComment
+      summary: Editar comentario propio
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DiscussionEditRequest' }
+      responses:
+        '200':
+          {
+            description: Comentario actualizado.,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/DiscussionItem' } } },
+          }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteQuestionDiscussionComment
+      summary: Eliminar lógicamente comentario propio
+      parameters:
+        - $ref: '#/components/parameters/expectedVersionQuery'
+      responses:
+        '200':
+          {
+            description: Comentario tombstone; las respuestas se conservan.,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/DiscussionItem' } } },
+          }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /attempts/{attemptId}/questions/{questionId}/discussions/replies/{replyId}:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+      - $ref: '#/components/parameters/questionId'
+      - $ref: '#/components/parameters/replyId'
+      - $ref: '#/components/parameters/catalogVersionQuery'
+      - $ref: '#/components/parameters/discussionCreatedAtQuery'
+      - $ref: '#/components/parameters/parentCommentIdQuery'
+      - $ref: '#/components/parameters/parentCreatedAtQuery'
+    patch:
+      operationId: editQuestionDiscussionReply
+      summary: Editar respuesta propia
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DiscussionEditRequest' }
+      responses:
+        '200':
+          {
+            description: Respuesta actualizada.,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/DiscussionItem' } } },
+          }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: deleteQuestionDiscussionReply
+      summary: Eliminar lógicamente respuesta propia
+      parameters:
+        - $ref: '#/components/parameters/expectedVersionQuery'
+      responses:
+        '200':
+          {
+            description: Respuesta tombstone.,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/DiscussionItem' } } },
+          }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /attempts/{attemptId}/questions/{questionId}/discussions/comments/{commentId}/vote:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+      - $ref: '#/components/parameters/questionId'
+      - $ref: '#/components/parameters/commentId'
+      - $ref: '#/components/parameters/catalogVersionQuery'
+      - $ref: '#/components/parameters/discussionCreatedAtQuery'
+    put:
+      operationId: voteQuestionDiscussionComment
+      summary: Marcar comentario como útil
+      responses:
+        '200':
+          {
+            description: Estado de voto idempotente.,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/DiscussionVote' } } },
+          }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: unvoteQuestionDiscussionComment
+      summary: Retirar voto útil
+      responses:
+        '200':
+          {
+            description: Estado de voto idempotente.,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/DiscussionVote' } } },
+          }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+  /attempts/{attemptId}/questions/{questionId}/discussions/replies/{replyId}/vote:
+    parameters:
+      - $ref: '#/components/parameters/attemptId'
+      - $ref: '#/components/parameters/questionId'
+      - $ref: '#/components/parameters/replyId'
+      - $ref: '#/components/parameters/catalogVersionQuery'
+      - $ref: '#/components/parameters/discussionCreatedAtQuery'
+      - $ref: '#/components/parameters/parentCommentIdQuery'
+    put:
+      operationId: voteQuestionDiscussionReply
+      summary: Marcar respuesta como útil
+      responses:
+        '200':
+          {
+            description: Estado de voto idempotente.,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/DiscussionVote' } } },
+          }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      operationId: unvoteQuestionDiscussionReply
+      summary: Retirar voto de una respuesta
+      responses:
+        '200':
+          {
+            description: Estado de voto idempotente.,
+            content:
+              { application/json: { schema: { $ref: '#/components/schemas/DiscussionVote' } } },
+          }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /users/me/attempts:
     get:
       operationId: getUserAttempts
@@ -293,6 +575,55 @@ components:
       in: path
       required: true
       schema: { type: string }
+    questionId:
+      name: questionId
+      in: path
+      required: true
+      schema: { type: string }
+    commentId:
+      name: commentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    replyId:
+      name: replyId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    catalogVersionQuery:
+      name: catalogVersion
+      in: query
+      required: true
+      schema: { type: string, minLength: 1 }
+    discussionLimit:
+      name: limit
+      in: query
+      description: Default 20, máximo 50.
+      schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+    discussionNextToken:
+      name: nextToken
+      in: query
+      schema: { type: string, maxLength: 4096 }
+    discussionCreatedAtQuery:
+      name: createdAt
+      in: query
+      required: true
+      schema: { type: string, format: date-time }
+    parentCreatedAtQuery:
+      name: parentCreatedAt
+      in: query
+      required: true
+      schema: { type: string, format: date-time }
+    parentCommentIdQuery:
+      name: parentCommentId
+      in: query
+      required: true
+      schema: { type: string, format: uuid }
+    expectedVersionQuery:
+      name: expectedVersion
+      in: query
+      required: true
+      schema: { type: integer, minimum: 1 }
     examIdQuery: { name: examId, in: query, schema: { type: string } }
     certificationIdQuery: { name: certificationId, in: query, schema: { type: string } }
     domainQuery: { name: domain, in: query, schema: { type: string } }
@@ -343,6 +674,14 @@ components:
       content:
         application/json:
           schema: { $ref: '#/components/schemas/Error' }
+    RateLimited:
+      description: Intervalo mínimo de publicación no cumplido. retryAfterSeconds indica los segundos restantes.
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 } }
+        Cache-Control: { $ref: '#/components/headers/CacheControl' }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/RateLimitedError' }
     ServerError:
       description: Error interno del handler o dependencia.
       headers:
@@ -355,8 +694,92 @@ components:
       type: object
       required: [message]
       properties: { message: { type: string } }
+    RateLimitedError:
+      type: object
+      required: [message, retryAfterSeconds]
+      properties:
+        message: { type: string }
+        retryAfterSeconds: { type: integer, minimum: 1 }
     AttemptMode: { type: string, enum: [EXAM, PRACTICE] }
     AttemptStatus: { type: string, enum: [IN_PROGRESS, COMPLETED, CANCELLED] }
+    DiscussionSummary:
+      type: object
+      required: [attemptId, catalogVersion, items, commentCount, replyCount]
+      properties:
+        attemptId: { type: string }
+        catalogVersion: { type: string }
+        commentCount: { type: integer, minimum: 0 }
+        replyCount: { type: integer, minimum: 0 }
+        items:
+          type: array
+          items:
+            type: object
+            required: [questionId, commentCount, replyCount]
+            properties:
+              questionId: { type: string }
+              commentCount: { type: integer, minimum: 0 }
+              replyCount: { type: integer, minimum: 0 }
+    DiscussionItem:
+      type: object
+      required:
+        [
+          id,
+          parentCommentId,
+          authorAlias,
+          content,
+          helpfulCount,
+          replyCount,
+          isOwner,
+          status,
+          createdAt,
+          updatedAt,
+          version,
+        ]
+      properties:
+        id: { type: string, format: uuid }
+        parentCommentId: { type: [string, 'null'] }
+        authorAlias: { type: [string, 'null'], pattern: '^Aprendiz-[0-9a-f]{10}$' }
+        content: { type: [string, 'null'], maxLength: 2000 }
+        helpfulCount: { type: integer, minimum: 0 }
+        replyCount: { type: integer, minimum: 0 }
+        hasVoted: { type: boolean }
+        isOwner: { type: boolean, description: Indica si el sujeto JWT autenticado creó esta participación activa; no revela su identificador privado. }
+        status: { type: string, enum: [ACTIVE, DELETED] }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+        version: { type: integer, minimum: 1 }
+    DiscussionPage:
+      type: object
+      required: [items, nextToken]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/DiscussionItem' } }
+        nextToken: { type: [string, 'null'] }
+    DiscussionCreateRequest:
+      type: object
+      required: [requestId, commentId, content]
+      properties:
+        requestId: { type: string, format: uuid }
+        commentId: { type: string, format: uuid }
+        content: { type: string, minLength: 1, maxLength: 2000 }
+    DiscussionReplyCreateRequest:
+      type: object
+      required: [requestId, replyId, content]
+      properties:
+        requestId: { type: string, format: uuid }
+        replyId: { type: string, format: uuid }
+        content: { type: string, minLength: 1, maxLength: 2000 }
+    DiscussionEditRequest:
+      type: object
+      required: [expectedVersion, content]
+      properties:
+        expectedVersion: { type: integer, minimum: 1 }
+        content: { type: string, minLength: 1, maxLength: 2000 }
+    DiscussionVote:
+      type: object
+      required: [helpfulCount, voted]
+      properties:
+        helpfulCount: { type: integer, minimum: 0 }
+        voted: { type: boolean }
     AttemptFilters:
       type: object
       properties:
@@ -371,8 +794,14 @@ components:
       properties:
         certificationId: { type: string, minLength: 1 }
         mode: { $ref: '#/components/schemas/AttemptMode', default: EXAM }
-        examId: { type: string, minLength: 1, description: Required for EXAM; omitted mode defaults to EXAM. }
-        questionCount: { type: integer, minimum: 1, maximum: 100, description: Required for PRACTICE. }
+        examId:
+          {
+            type: string,
+            minLength: 1,
+            description: Required for EXAM; omitted mode defaults to EXAM.,
+          }
+        questionCount:
+          { type: integer, minimum: 1, maximum: 100, description: Required for PRACTICE. }
         filters: { $ref: '#/components/schemas/AttemptFilters' }
       allOf:
         - if: { properties: { mode: { const: EXAM } }, required: [mode] }
@@ -393,7 +822,8 @@ components:
         options: { type: array, items: { $ref: '#/components/schemas/Option' } }
     QuestionBase:
       type: object
-      required: [questionId, examId, certificationId, catalogVersion, examDomain, selectCount, question]
+      required:
+        [questionId, examId, certificationId, catalogVersion, examDomain, selectCount, question]
       properties:
         questionId: { type: string }
         examId: { type: string }
@@ -444,11 +874,33 @@ components:
           required: ['1', '2', '3']
           properties:
             '1': { type: integer, minimum: 0, description: Preguntas de selección única. }
-            '2': { type: integer, minimum: 0, description: Preguntas que requieren seleccionar dos opciones. }
-            '3': { type: integer, minimum: 0, description: Preguntas que requieren seleccionar tres opciones. }
+            '2':
+              {
+                type: integer,
+                minimum: 0,
+                description: Preguntas que requieren seleccionar dos opciones.,
+              }
+            '3':
+              {
+                type: integer,
+                minimum: 0,
+                description: Preguntas que requieren seleccionar tres opciones.,
+              }
     AttemptCreated:
       type: object
-      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, startedAt, questionCount, questionIds]
+      required:
+        [
+          attemptId,
+          certificationId,
+          catalogVersion,
+          mode,
+          examId,
+          filters,
+          status,
+          startedAt,
+          questionCount,
+          questionIds,
+        ]
       properties:
         attemptId: { type: string }
         certificationId: { type: string }
@@ -477,7 +929,28 @@ components:
         updatedAt: { type: [string, 'null'], format: date-time }
     AttemptState:
       type: object
-      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, completedAt, cancelledAt, score, correctCount, incorrectCount, totalQuestions, questionCount, answeredCount, unansweredCount, markedForReviewCount, questionIds, answers]
+      required:
+        [
+          attemptId,
+          certificationId,
+          catalogVersion,
+          mode,
+          examId,
+          filters,
+          status,
+          completedAt,
+          cancelledAt,
+          score,
+          correctCount,
+          incorrectCount,
+          totalQuestions,
+          questionCount,
+          answeredCount,
+          unansweredCount,
+          markedForReviewCount,
+          questionIds,
+          answers,
+        ]
       properties:
         attemptId: { type: string }
         certificationId: { type: string }
@@ -501,7 +974,18 @@ components:
         answers: { type: array, items: { $ref: '#/components/schemas/AttemptAnswer' } }
     AttemptQuestions:
       type: object
-      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, questionCount, questions]
+      required:
+        [
+          attemptId,
+          certificationId,
+          catalogVersion,
+          mode,
+          examId,
+          filters,
+          status,
+          questionCount,
+          questions,
+        ]
       properties:
         attemptId: { type: string }
         certificationId: { type: string }
@@ -528,7 +1012,24 @@ components:
         updatedAt: { type: string, format: date-time }
     AttemptCompleted:
       type: object
-      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, score, correctCount, incorrectCount, unansweredCount, totalQuestions, startedAt, completedAt, durationSeconds]
+      required:
+        [
+          attemptId,
+          certificationId,
+          catalogVersion,
+          mode,
+          examId,
+          filters,
+          status,
+          score,
+          correctCount,
+          incorrectCount,
+          unansweredCount,
+          totalQuestions,
+          startedAt,
+          completedAt,
+          durationSeconds,
+        ]
       properties:
         attemptId: { type: string }
         certificationId: { type: string }
@@ -553,7 +1054,22 @@ components:
         keyClue: { type: string }
     AttemptResult:
       type: object
-      required: [attemptId, examId, certificationId, catalogVersion, mode, filters, status, correctCount, incorrectCount, unansweredCount, totalQuestions, durationSeconds, questions]
+      required:
+        [
+          attemptId,
+          examId,
+          certificationId,
+          catalogVersion,
+          mode,
+          filters,
+          status,
+          correctCount,
+          incorrectCount,
+          unansweredCount,
+          totalQuestions,
+          durationSeconds,
+          questions,
+        ]
       properties:
         attemptId: { type: string }
         examId: { type: [string, 'null'] }
@@ -573,7 +1089,24 @@ components:
         questions: { type: array, items: { $ref: '#/components/schemas/ResultQuestion' } }
     UserAttempt:
       type: object
-      required: [attemptId, certificationId, catalogVersion, mode, examId, filters, status, questionCount, totalQuestions, score, correctCount, incorrectCount, unansweredCount, completedAt, durationSeconds]
+      required:
+        [
+          attemptId,
+          certificationId,
+          catalogVersion,
+          mode,
+          examId,
+          filters,
+          status,
+          questionCount,
+          totalQuestions,
+          score,
+          correctCount,
+          incorrectCount,
+          unansweredCount,
+          completedAt,
+          durationSeconds,
+        ]
       properties:
         attemptId: { type: string }
         certificationId: { type: string }
@@ -600,7 +1133,28 @@ components:
         nextToken: { type: [string, 'null'] }
     Summary:
       type: object
-      required: [totalAttempts, completedAttempts, inProgressAttempts, completedExams, completedPractices, scoredAttempts, averageScore, bestScore, lowestScore, accuracy, totalQuestions, correctAnswers, incorrectAnswers, unansweredQuestions, accuracyQuestionCount, classifiedQuestionCount, totalDurationSeconds, averageDurationSeconds, durationAttemptsCount]
+      required:
+        [
+          totalAttempts,
+          completedAttempts,
+          inProgressAttempts,
+          completedExams,
+          completedPractices,
+          scoredAttempts,
+          averageScore,
+          bestScore,
+          lowestScore,
+          accuracy,
+          totalQuestions,
+          correctAnswers,
+          incorrectAnswers,
+          unansweredQuestions,
+          accuracyQuestionCount,
+          classifiedQuestionCount,
+          totalDurationSeconds,
+          averageDurationSeconds,
+          durationAttemptsCount,
+        ]
       additionalProperties: true
       properties:
         totalAttempts: { type: integer }
@@ -624,7 +1178,8 @@ components:
         durationAttemptsCount: { type: integer }
     PerformanceBucket:
       type: object
-      required: [id, totalQuestions, correctCount, incorrectCount, unansweredCount, answeredCount, accuracy]
+      required:
+        [id, totalQuestions, correctCount, incorrectCount, unansweredCount, answeredCount, accuracy]
       properties:
         id: { type: string }
         totalQuestions: { type: integer }
@@ -636,7 +1191,8 @@ components:
         selectCount: { type: integer }
     UserStatistics:
       type: object
-      required: [generatedAt, filters, summary, performanceTrend, byCertification, byMode, performance]
+      required:
+        [generatedAt, filters, summary, performanceTrend, byCertification, byMode, performance]
       properties:
         generatedAt: { type: string, format: date-time }
         filters:
@@ -650,7 +1206,8 @@ components:
           type: array
           items:
             type: object
-            required: [attemptId, certificationId, mode, examId, filters, score, questionCount, completedAt]
+            required:
+              [attemptId, certificationId, mode, examId, filters, score, questionCount, completedAt]
             properties:
               attemptId: { type: string }
               certificationId: { type: string }
@@ -678,11 +1235,30 @@ components:
                 properties: { mode: { $ref: '#/components/schemas/AttemptMode' } }
         performance:
           type: object
-          required: [coverage, overall, byDomain, byService, byConcept, bySelectCount, byDifficulty, byArchitecturePattern]
+          required:
+            [
+              coverage,
+              overall,
+              byDomain,
+              byService,
+              byConcept,
+              bySelectCount,
+              byDifficulty,
+              byArchitecturePattern,
+            ]
           properties:
             coverage:
               type: object
-              required: [totalCompletedAttempts, selectedAttempts, analyzedAttempts, skippedAttempts, maxAttempts, truncated, uniqueQuestions]
+              required:
+                [
+                  totalCompletedAttempts,
+                  selectedAttempts,
+                  analyzedAttempts,
+                  skippedAttempts,
+                  maxAttempts,
+                  truncated,
+                  uniqueQuestions,
+                ]
               properties:
                 totalCompletedAttempts: { type: integer }
                 selectedAttempts: { type: integer }
@@ -703,6 +1279,8 @@ components:
             byDomain: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
             byService: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
             byConcept: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
-            bySelectCount: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
+            bySelectCount:
+              { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
             byDifficulty: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
-            byArchitecturePattern: { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }
+            byArchitecturePattern:
+              { type: array, items: { $ref: '#/components/schemas/PerformanceBucket' } }

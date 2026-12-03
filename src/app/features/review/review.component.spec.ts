@@ -22,9 +22,10 @@ describe('Review API detail rendering', () => {
       unansweredCount: 0, totalQuestions: 2, completedAt: '2026-09-13T12:01:00Z', durationSeconds: 30,
       questions: [question('right', true), question(id, false)],
     });
-    const api = jasmine.createSpyObj<ApiService>('ApiService', ['getUserAttempts', 'getAttemptResult']);
+    const api = jasmine.createSpyObj<ApiService>('ApiService', ['getUserAttempts', 'getAttemptResult', 'getDiscussionSummary']);
     api.getUserAttempts.and.returnValue(of({ items: [], count: 0, nextToken: null }));
     api.getAttemptResult.and.callFake(id => of(result(id)));
+    api.getDiscussionSummary.and.returnValue(of({ attemptId: 'one', catalogVersion: '1.0.0', items: [], commentCount: 0, replyCount: 0 }));
     TestBed.configureTestingModule({ imports: [ReviewComponent], providers: [
       provideRouter([]), { provide: ActivatedRoute, useValue: { queryParamMap: params } },
       { provide: ApiService, useValue: api },
@@ -37,10 +38,14 @@ describe('Review API detail rendering', () => {
     expect(fixture.nativeElement.textContent).toContain('30s');
     expect(fixture.nativeElement.textContent).not.toContain('right scenario');
     expect(api.getAttemptResult).toHaveBeenCalledWith('one');
+    fixture.componentInstance.updateDiscussionCounts({ comments: 1, replies: 2 });
+    expect(fixture.componentInstance.discussionTotal('comments')).toBe(1);
+    expect(fixture.componentInstance.discussionTotal('replies')).toBe(2);
 
     params.next(convertToParamMap({ attemptId: 'two' }));
     await fixture.whenStable();
     expect(fixture.nativeElement.textContent).toContain('two scenario');
     expect(fixture.nativeElement.textContent).not.toContain('one scenario');
+    expect(fixture.componentInstance.discussionTotal('comments')).toBe(0);
   });
 });

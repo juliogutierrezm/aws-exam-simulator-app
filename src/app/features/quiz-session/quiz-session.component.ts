@@ -3,19 +3,16 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AttemptSessionService, AnswerSaveStatus, ApiQuizSession } from '../../core/api/attempt-session.service';
 import { ExamTimerService } from '../../core/services/exam-timer.service';
 import { SessionActionsService } from '../../core/services/session-actions.service';
-import { appFeatures } from '../../core/config/app-features.config';
-import { QuestionDiscussionComponent } from '../../shared/components/question-discussion/question-discussion.component';
 
 @Component({
   selector: 'app-quiz-session',
   standalone: true,
-  imports: [QuestionDiscussionComponent],
+  imports: [],
   templateUrl: './quiz-session.component.html',
   styleUrl: './quiz-session.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class QuizSessionComponent {
-  readonly questionDiscussionsEnabled = appFeatures.questionDiscussions;
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly quiz = inject(AttemptSessionService);

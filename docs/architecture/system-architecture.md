@@ -2,7 +2,7 @@
 
 ## Estado de la arquitectura
 
-**Desplegado en DEV:** CloudCase Hub integra Angular 20 con Amazon Cognito y una HTTP API de API Gateway protegida por un JWT authorizer. Once rutas autenticadas invocan funciones Lambda Node.js 24.x que acceden a DynamoDB. Las funciones tienen roles IAM con permisos diferenciados; AWSLambdaBasicExecutionRole permite enviar logs a CloudWatch. El código fuente es TypeScript y esbuild genera bundles CommonJS para Lambda. Terraform administra los recursos del entorno DEV.
+**Base desplegada en DEV:** CloudCase Hub integra Angular 20 con Amazon Cognito y una HTTP API de API Gateway protegida por JWT. Once rutas existentes invocan Lambdas Node.js 24.x con acceso a DynamoDB. En `feature/question-discussions` se añade una Lambda/rutas y una tabla declaradas por Terraform; no se han aplicado ni desplegado estos recursos. Las Lambdas usan TypeScript y esbuild genera bundles CommonJS.
 
 **Estado del frontend:** Angular autentica con Cognito, obtiene y renueva la sesión, adjunta el access token mediante un interceptor y protege las rutas privadas. Los intentos, respuestas, cancelaciones, resultados, historial y estadísticas se leen y persisten de forma remota. Los archivos estáticos conservan taxonomía, iconos y contenido de navegación; el banco privado de preguntas ya no se publica en el frontend. El componente de discusión y su mock se conservan detrás de una feature flag deshabilitada en DEV.
 
@@ -14,7 +14,7 @@ La integración vigente, sus flujos y limitaciones se detallan en [Frontend](../
 - **Amazon Cognito User Pool:** identidad de usuarios. El cliente Terraform es público (`generate_secret = false`) y permite `ALLOW_USER_PASSWORD_AUTH` y `ALLOW_REFRESH_TOKEN_AUTH`.
 - **API Gateway HTTP API:** enruta solicitudes; valida JWT usando el issuer del User Pool y la audiencia del cliente Cognito. El stage `$default` usa auto-deploy.
 - **AWS Lambda:** handlers Node.js 24.x compilados desde TypeScript. Las capas `functions`, `application`, `infrastructure` y `shared` separan transporte, casos de uso, acceso a servicios y utilidades compartidas.
-- **Amazon DynamoDB:** tabla `content` separada de `user_data` para desacoplar catálogo y datos de usuario.
+- **Amazon DynamoDB:** `content` y `user_data` existentes. Question Discussions añade una tabla independiente sin GSI, con alias, comentarios, respuestas, votos, contadores y rate limit.
 - **AWS IAM y CloudWatch:** roles de ejecución limitan acceso a tablas; las políticas básicas de Lambda envían logs a CloudWatch. No se encontraron alarmas ni métricas de aplicación en Terraform.
 - **Terraform:** código en `infra/terraform/bootstrap` y `infra/terraform/environments/dev`; el entorno usa proveedor AWS en `us-east-1` y backend remoto S3.
 
@@ -32,6 +32,7 @@ flowchart LR
   Shared[shared<br/>HTTP JSON]
   Content[(DynamoDB content)]
   Users[(DynamoDB user_data)]
+  Discussions[(DynamoDB discussions<br/>propuesta Terraform, sin GSI)]
   IAM[IAM roles]
   CW[CloudWatch Logs]
   TF[Terraform]
@@ -44,6 +45,7 @@ flowchart LR
   Lambda --> Shared
   Infra --> Content
   Infra --> Users
+  Infra --> Discussions
   IAM -. autoriza .-> Lambda
   Lambda -. logs .-> CW
   TF -. administra .-> Cognito
@@ -51,18 +53,19 @@ flowchart LR
   TF -. administra .-> Lambda
   TF -. administra .-> Content
   TF -. administra .-> Users
+  TF -. declara, pendiente apply .-> Discussions
 ```
 
-API Gateway permite CORS actualmente para `http://localhost:4200`, métodos `GET`, `POST`, `PUT`, `OPTIONS` y headers `authorization`, `content-type`, con credenciales desactivadas.
+API Gateway permite CORS para `http://localhost:4200`, métodos `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS` y headers `authorization`, `content-type`, con credenciales desactivadas. Terraform declara esta ampliación para CRUD de discusión; aún no está desplegada.
 
 ## Capas Lambda
 
-| Capa | Responsabilidad observada |
-|---|---|
-| `functions/` | Adapta eventos HTTP API v2, valida datos de entrada, obtiene `sub` de claims y construye respuestas. |
-| `application/` | Selección de preguntas, ciclo de vida de intentos, lectura/escritura, scoring e informes. |
-| `infrastructure/` | Crea clientes DynamoDB DocumentClient y valida variables de entorno de tablas. |
-| `shared/` | `http/jsonResponse.ts` serializa JSON y establece `Content-Type` y `Cache-Control`. |
+| Capa              | Responsabilidad observada                                                                            |
+| ----------------- | ---------------------------------------------------------------------------------------------------- |
+| `functions/`      | Adapta eventos HTTP API v2, valida datos de entrada, obtiene `sub` de claims y construye respuestas. |
+| `application/`    | Selección de preguntas, ciclo de vida de intentos, lectura/escritura, scoring e informes.            |
+| `infrastructure/` | Crea clientes DynamoDB DocumentClient y valida variables de entorno de tablas.                       |
+| `shared/`         | `http/jsonResponse.ts` serializa JSON y establece `Content-Type` y `Cache-Control`.                  |
 
 ## Flujos principales
 
@@ -141,4 +144,4 @@ El GSI es eventualmente consistente; los filtros de historial son aplicación-si
 
 ## Fuentes de configuración
 
-La definición en Terraform es la referencia para recursos, permisos, runtime, CORS y rutas. Las variables de ejecución relevantes son `TABLE_NAME`, `CONTENT_TABLE_NAME` y `ACTIVE_CATALOG_VERSION`, inyectadas por Terraform a las funciones que las requieren. El valor activo DEV predeterminado es `1.0.0`; el código valida la variable como versión `MAJOR.MINOR.PATCH` en Terraform.
+La definición en Terraform es la referencia para recursos, permisos, runtime, CORS y rutas. Las Lambdas existentes usan `TABLE_NAME`, `CONTENT_TABLE_NAME` y `ACTIVE_CATALOG_VERSION`; la Lambda de discusión añade `DISCUSSIONS_TABLE_NAME` y límites configurables de página, longitud y frecuencia. El valor activo DEV predeterminado es `1.0.0`; el código valida la variable como versión `MAJOR.MINOR.PATCH` en Terraform.

@@ -35,7 +35,6 @@
       @if (saveStatus(current.questionId) === 'saving') { <p class="selection-status" role="status" aria-live="polite">Guardando respuesta…</p> }
       @if (saveStatus(current.questionId) === 'saved' && selected().length) { <p class="selection-status" role="status" aria-live="polite">Respuesta guardada. La revisión estará disponible al finalizar.</p> }
       @if (saveStatus(current.questionId) === 'error') { <aside class="feedback incorrect" role="alert"><strong>No se guardó la respuesta.</strong><p>{{ session()?.saveErrors?.[current.questionId] }}</p><button class="secondary" type="button" (click)="retrySave(current.questionId)">Reintentar guardado</button></aside> }
-      @if (saveStatus(current.questionId) === 'saved' && questionDiscussionsEnabled) { <app-question-discussion [questionId]="current.questionId" /> }
       <div class="session-actions">
         @if (currentIndex() > 0) { <button class="secondary" type="button" [disabled]="cancelBusy() || finishBusy()" (click)="previous()">← Anterior</button> }
         <button class="primary" type="button" [disabled]="cancelBusy() || finishBusy() || (isLastQuestion() && quiz.pendingSaveCount() > 0)" (click)="next()">{{ finishBusy() ? 'Finalizando…' : (finishUncertain() ? 'Verificar estado' : (isLastQuestion() ? 'Finalizar intento' : 'Siguiente')) }} <span aria-hidden="true">→</span></button>

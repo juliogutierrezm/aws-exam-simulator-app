@@ -57,7 +57,8 @@ export class ResultsComponent {
         const history = await firstValueFrom(this.api.getUserAttempts({ status: 'COMPLETED', limit: 1 }));
         attemptId = history.items[0]?.attemptId ?? '';
       }
-      this.result.set(attemptId ? await firstValueFrom(this.api.getAttemptResult(attemptId)) : null);
+      const result = attemptId ? await firstValueFrom(this.api.getAttemptResult(attemptId)) : null;
+      this.result.set(result);
     } catch (error) {
       this.result.set(null);
       this.error.set(this.describeError(error));

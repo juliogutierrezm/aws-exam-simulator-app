@@ -43,6 +43,15 @@
             @if (question.feedback; as feedback) { <section class="answer"><h4>Explicación</h4><p>{{ feedback.summary }}</p><p>{{ feedback.incorrectOptions }}</p><p><strong>Pista:</strong> {{ feedback.keyClue }}</p></section> }
           </article>
         } @empty { <p class="empty">Este intento no tiene errores ni preguntas pendientes de revisión.</p> }
+        @if (discussionEnabled) {
+          <section class="review-discussions" aria-label="Debates de las preguntas">
+            <h2>Debates de las preguntas</h2>
+            <p class="muted">{{ discussionTotal('comments') }} comentarios · {{ discussionTotal('replies') }} respuestas en este intento</p>
+            @for (question of result.questions; track question.questionId) {
+              <app-question-discussion [attemptId]="result.attemptId" [questionId]="question.questionId" [catalogVersion]="result.catalogVersion" [initialCommentCount]="discussionCount(question.questionId, 'comments')" [initialReplyCount]="discussionCount(question.questionId, 'replies')" (countDelta)="updateDiscussionCounts($event)" />
+            }
+          </section>
+        }
       </section>
     }
   }

@@ -11,6 +11,18 @@
   border-top: 3px solid var(--brand-accent);
 }
 
+.discussion-toggle { display:flex; width:100%; justify-content:space-between; align-items:center; gap:1rem; padding:.75rem 0; color:var(--saa-text); background:transparent; border:0; text-align:left; font:inherit; font-weight:700; cursor:pointer; }
+.count, .discussion time { color:var(--saa-text-secondary); font-size:.82rem; font-weight:400; }
+.comment { padding:1rem 0; border-top:1px solid var(--saa-border); }
+.comment header, .reply header { display:flex; align-items:center; gap:.75rem; }
+.comment-content { white-space:pre-wrap; overflow-wrap:anywhere; }
+.actions { display:flex; flex-wrap:wrap; gap:.5rem; }
+.actions button, .discussion > button { padding:.4rem .65rem; color:var(--brand-interactive); background:transparent; border:1px solid var(--saa-border); border-radius:3px; cursor:pointer; }
+.deleted { opacity:.8; }
+.feedback { color:var(--saa-danger, #b42318); }
+.composer-footer { display:flex; justify-content:space-between; align-items:center; }
+.reply-composer { margin:.75rem 0 .75rem 1.5rem; }
+
 .discussion-header {
   display: flex;
   justify-content: space-between;

@@ -2,12 +2,13 @@
 
 ## Tablas e índices
 
-Terraform declara dos tablas bajo `infra/terraform/environments/dev/dynamodb.tf`. Ambas usan `PAY_PER_REQUEST`, claves de tabla `PK` (partition key) y `SK` (sort key), y un GSI llamado `GSI1` con `GSI1PK` y `GSI1SK`, proyección `ALL`.
+Terraform ya declaraba dos tablas en `dynamodb.tf`, ambas `PAY_PER_REQUEST` y con GSI1. En la rama de Question Discussions se declara una tercera tabla separada en `discussions.tf`, `PAY_PER_REQUEST`, claves `PK`/`SK`, TTL de registros idempotentes y sin GSI. La nueva infraestructura no se ha aplicado.
 
-| Tabla | Uso | Partición y orden |
-|---|---|---|
-| `cloudcase-hub-dev-content` (`content`) | Preguntas versionadas y catálogo de exámenes | `QUESTION#{questionId}` / `VERSION#{catalogVersion}`. GSI1 agrupa preguntas por `EXAM#{examId}` y ordena por `QUESTION#{bankIndex}` (índice con padding como `001` en las fixtures). |
-| `cloudcase-hub-dev-user-data` (`user_data`) | Metadatos y respuestas por intento | `ATTEMPT#{attemptId}` / `META` o `ANSWER#{questionId}`. GSI1 agrupa metadatos por `USER#{userId}` y ordena `ATTEMPT#{startedAt}#{attemptId}`. |
+| Tabla                                                      | Uso                                                                 | Partición y orden                                                                                                                                                                                                                                                                     |
+| ---------------------------------------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cloudcase-hub-dev-content` (`content`)                    | Preguntas versionadas y catálogo de exámenes                        | `QUESTION#{questionId}` / `VERSION#{catalogVersion}`. GSI1 agrupa preguntas por `EXAM#{examId}` y ordena por `QUESTION#{bankIndex}` (índice con padding como `001` en las fixtures).                                                                                                  |
+| `cloudcase-hub-dev-user-data` (`user_data`)                | Metadatos y respuestas por intento                                  | `ATTEMPT#{attemptId}` / `META` o `ANSWER#{questionId}`. GSI1 agrupa metadatos por `USER#{userId}` y ordena `ATTEMPT#{startedAt}#{attemptId}`.                                                                                                                                         |
+| `cloudcase-hub-dev-discussions` (`discussions`, declarada) | Conversaciones versionadas, votos, alias y control de publicaciones | Conversación `DISCUSSION#QUESTION#{questionId}#VERSION#{catalogVersion}` / `META`, `COMMENT#{createdAt}#{commentId}`, `REPLY#{parentCommentId}#{createdAt}#{replyId}`. Voto `VOTE#COMMENT#{id}` / `USER#{sub}`; alias, rate limit e idempotency keys bajo `USER#{sub}`. No tiene GSI. |
 
 Los atributos son strings en las claves; el resto de los atributos de DynamoDB es schemaless. Los registros JSON de ejemplo siguientes describen los valores de aplicación, no la codificación AttributeValue `{S,N,M,L}` del protocolo DynamoDB.
 
@@ -79,15 +80,15 @@ Al descartar un intento, el registro META se conserva y pasa a `status: "CANCELL
 
 ## Patrones de acceso
 
-| Operación | Acceso |
-|---|---|
-| Recuperar META | `GetItem` por PK/SK con lectura consistente. |
-| Leer todas las respuestas de un intento | `Query` de `user_data` por PK `ATTEMPT#{attemptId}`, lectura consistente. |
-| Guardar respuesta y avanzar revisión | `TransactWrite`: actualiza META condicionalmente y actualiza la entidad ANSWER. |
-| Finalizar intento | `UpdateItem` condicional sobre META; propietario, estado y `answerRevision` deben coincidir. |
-| Historial del usuario | `Query` de GSI1 por `USER#{userId}`, descendente por fecha, con token opaco codificado. |
-| Listar preguntas del examen | `Query` de GSI1 por `EXAM#{examId}`. Sin `examId`, el código usa `Scan`. |
-| Recuperar pregunta exacta | `BatchGet` por pares `QUESTION#{id}` + `VERSION#{catalogVersion}`, `ConsistentRead: true`; se reintentan claves no procesadas hasta cinco reintentos. |
+| Operación                               | Acceso                                                                                                                                                |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Recuperar META                          | `GetItem` por PK/SK con lectura consistente.                                                                                                          |
+| Leer todas las respuestas de un intento | `Query` de `user_data` por PK `ATTEMPT#{attemptId}`, lectura consistente.                                                                             |
+| Guardar respuesta y avanzar revisión    | `TransactWrite`: actualiza META condicionalmente y actualiza la entidad ANSWER.                                                                       |
+| Finalizar intento                       | `UpdateItem` condicional sobre META; propietario, estado y `answerRevision` deben coincidir.                                                          |
+| Historial del usuario                   | `Query` de GSI1 por `USER#{userId}`, descendente por fecha, con token opaco codificado.                                                               |
+| Listar preguntas del examen             | `Query` de GSI1 por `EXAM#{examId}`. Sin `examId`, el código usa `Scan`.                                                                              |
+| Recuperar pregunta exacta               | `BatchGet` por pares `QUESTION#{id}` + `VERSION#{catalogVersion}`, `ConsistentRead: true`; se reintentan claves no procesadas hasta cinco reintentos. |
 
 ## Versionado, estados y compatibilidad
 
