@@ -147,3 +147,6 @@ desktop.ini
 #
 # .agents/ must remain tracked if it contains project
 # agent configuration.
+
+# Local SDD working artifacts
+/.sdd/
