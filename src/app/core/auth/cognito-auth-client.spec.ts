@@ -28,4 +28,44 @@ describe('CognitoAuthClient configuration', () => {
     expect(body.AuthFlow).toBe('USER_PASSWORD_AUTH');
     expect(body.ClientId).toBe(environment.cognitoUserPoolClientId);
   });
+
+  it('maps account management calls to the existing public Cognito client', async () => {
+    configureAmplifyAuth();
+    const client = new CognitoAuthClient();
+    const targets: string[] = [];
+    const fetchSpy = spyOn(globalThis, 'fetch').and.callFake(async (_input, init) => {
+      const target = new Headers(init?.headers).get('x-amz-target') ?? '';
+      targets.push(target);
+      const body = target.endsWith('.SignUp')
+        ? { UserSub: 'test-sub', UserConfirmed: false, CodeDeliveryDetails: { AttributeName: 'email', DeliveryMedium: 'EMAIL', Destination: 'm***@example.com' } }
+        : target.endsWith('.ResendConfirmationCode') || target.endsWith('.ForgotPassword')
+          ? { CodeDeliveryDetails: { AttributeName: 'email', DeliveryMedium: 'EMAIL', Destination: 'm***@example.com' } }
+          : {};
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/x-amz-json-1.1' },
+      });
+    });
+
+    const username = 'member@example.com';
+    await client.signUp(username, 'Password!123');
+    await client.confirmSignUp(username, '123456');
+    await client.resendSignUpCode(username);
+    await client.resetPassword(username);
+    await client.confirmResetPassword(username, '654321', 'NewPassword!456');
+
+    expect(targets).toEqual([
+      'AWSCognitoIdentityProviderService.SignUp',
+      'AWSCognitoIdentityProviderService.ConfirmSignUp',
+      'AWSCognitoIdentityProviderService.ResendConfirmationCode',
+      'AWSCognitoIdentityProviderService.ForgotPassword',
+      'AWSCognitoIdentityProviderService.ConfirmForgotPassword',
+    ]);
+    const requestBodies = fetchSpy.calls.allArgs().map(([, init]) => JSON.parse(String(init?.body)));
+    expect(requestBodies[0]).toEqual(jasmine.objectContaining({
+      Username: username,
+      UserAttributes: [{ Name: 'email', Value: username }],
+    }));
+    expect(requestBodies.slice(1).every(body => body.ClientId === environment.cognitoUserPoolClientId)).toBeTrue();
+  });
 });

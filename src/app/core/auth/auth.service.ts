@@ -1,6 +1,12 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { CognitoAuthClient } from './cognito-auth-client';
+import type {
+  ConfirmSignUpOutput,
+  ResetPasswordOutput,
+  ResendSignUpCodeOutput,
+  SignUpOutput,
+} from '@aws-amplify/auth';
 import { LocalProgressService } from '../services/local-progress.service';
 import { QuizSessionService } from '../services/quiz-session.service';
 import { authDiagnostic, authErrorDiagnostic } from './auth-diagnostics';
@@ -50,6 +56,30 @@ export class AuthService {
     } finally {
       this.isSigningIn.set(false);
     }
+  }
+
+  signUp(username: string, password: string): Promise<SignUpOutput> {
+    return this.cognito.signUp(username, password);
+  }
+
+  confirmSignUp(username: string, confirmationCode: string): Promise<ConfirmSignUpOutput> {
+    return this.cognito.confirmSignUp(username, confirmationCode);
+  }
+
+  resendSignUpCode(username: string): Promise<ResendSignUpCodeOutput> {
+    return this.cognito.resendSignUpCode(username);
+  }
+
+  resetPassword(username: string): Promise<ResetPasswordOutput> {
+    return this.cognito.resetPassword(username);
+  }
+
+  confirmResetPassword(
+    username: string,
+    confirmationCode: string,
+    newPassword: string,
+  ): Promise<void> {
+    return this.cognito.confirmResetPassword(username, confirmationCode, newPassword);
   }
 
   async getAccessToken(): Promise<string> {

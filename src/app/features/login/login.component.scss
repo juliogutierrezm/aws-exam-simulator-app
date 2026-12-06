@@ -92,6 +92,12 @@ input:focus-visible {
   margin: 0.5rem 0 0;
 }
 
+.success-message {
+  margin: 0.5rem 0 0;
+  color: var(--saa-text-secondary);
+  font-size: 0.88rem;
+}
+
 .diagnostic-message {
   margin: 0.25rem 0;
   padding: 0.65rem 0.75rem;
@@ -120,6 +126,32 @@ input:focus-visible {
 }
 
 .sign-in-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.auth-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-top: 0.9rem;
+}
+
+.text-button {
+  padding: 0.25rem 0;
+  color: var(--saa-accent);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.85rem;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.text-button:disabled {
   cursor: wait;
   opacity: 0.7;
 }
