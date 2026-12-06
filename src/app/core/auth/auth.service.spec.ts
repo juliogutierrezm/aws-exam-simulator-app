@@ -15,6 +15,7 @@ describe('AuthService', () => {
   beforeEach(() => {
     cognito = jasmine.createSpyObj<CognitoAuthClient>('CognitoAuthClient', [
       'verifyConfiguration', 'fetchSession', 'getCurrentUser', 'signIn', 'signOut',
+      'signUp', 'confirmSignUp', 'resendSignUpCode', 'resetPassword', 'confirmResetPassword',
     ]);
     cognito.fetchSession.and.resolveTo({} as AuthSession);
     cognito.signOut.and.resolveTo();
@@ -31,6 +32,29 @@ describe('AuthService', () => {
       ],
     });
     auth = TestBed.inject(AuthService);
+  });
+
+  it('delegates account management operations without changing session state', async () => {
+    cognito.signUp.and.resolveTo({} as never);
+    cognito.confirmSignUp.and.resolveTo({} as never);
+    cognito.resendSignUpCode.and.resolveTo({} as never);
+    cognito.resetPassword.and.resolveTo({} as never);
+    cognito.confirmResetPassword.and.resolveTo();
+
+    await auth.signUp('member@example.com', 'Password!123');
+    await auth.confirmSignUp('member@example.com', '123456');
+    await auth.resendSignUpCode('member@example.com');
+    await auth.resetPassword('member@example.com');
+    await auth.confirmResetPassword('member@example.com', '654321', 'NewPassword!456');
+
+    expect(cognito.signUp).toHaveBeenCalledOnceWith('member@example.com', 'Password!123');
+    expect(cognito.confirmSignUp).toHaveBeenCalledOnceWith('member@example.com', '123456');
+    expect(cognito.resendSignUpCode).toHaveBeenCalledOnceWith('member@example.com');
+    expect(cognito.resetPassword).toHaveBeenCalledOnceWith('member@example.com');
+    expect(cognito.confirmResetPassword).toHaveBeenCalledOnceWith(
+      'member@example.com', '654321', 'NewPassword!456',
+    );
+    expect(auth.isAuthenticated()).toBeFalse();
   });
 
   it('shares one refresh operation when multiple requests receive 401', async () => {

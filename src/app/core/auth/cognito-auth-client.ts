@@ -1,6 +1,23 @@
 import { Injectable } from '@angular/core';
-import { fetchAuthSession, getCurrentUser, signIn, signOut } from '@aws-amplify/auth';
-import type { AuthSession, SignInOutput } from '@aws-amplify/auth';
+import {
+  confirmResetPassword,
+  confirmSignUp,
+  fetchAuthSession,
+  getCurrentUser,
+  resendSignUpCode,
+  resetPassword,
+  signIn,
+  signOut,
+  signUp,
+} from '@aws-amplify/auth';
+import type {
+  AuthSession,
+  ConfirmSignUpOutput,
+  ResetPasswordOutput,
+  ResendSignUpCodeOutput,
+  SignInOutput,
+  SignUpOutput,
+} from '@aws-amplify/auth';
 import { Amplify } from 'aws-amplify';
 import { environment } from '../../../environments/environment';
 import { authDiagnostic, authErrorDiagnostic } from './auth-diagnostics';
@@ -65,6 +82,39 @@ export class CognitoAuthClient {
       authErrorDiagnostic('cognito.signIn.failed', error, username);
       throw error;
     }
+  }
+
+  async signUp(username: string, password: string): Promise<SignUpOutput> {
+    this.verifyConfiguration();
+    return signUp({
+      username,
+      password,
+      options: { userAttributes: { email: username } },
+    });
+  }
+
+  async confirmSignUp(username: string, confirmationCode: string): Promise<ConfirmSignUpOutput> {
+    this.verifyConfiguration();
+    return confirmSignUp({ username, confirmationCode });
+  }
+
+  async resendSignUpCode(username: string): Promise<ResendSignUpCodeOutput> {
+    this.verifyConfiguration();
+    return resendSignUpCode({ username });
+  }
+
+  async resetPassword(username: string): Promise<ResetPasswordOutput> {
+    this.verifyConfiguration();
+    return resetPassword({ username });
+  }
+
+  async confirmResetPassword(
+    username: string,
+    confirmationCode: string,
+    newPassword: string,
+  ): Promise<void> {
+    this.verifyConfiguration();
+    return confirmResetPassword({ username, confirmationCode, newPassword });
   }
 
   async signOut(): Promise<void> {
